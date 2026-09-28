@@ -37,8 +37,20 @@ include __DIR__ . '/includes/header.php';
 <div class="row justify-content-center">
     <div class="col-md-6 col-lg-5">
         <h1 class="h4 mb-4">Account</h1>
-        <?php if ($message): ?><div class="alert alert-success small"><?= htmlspecialchars($message) ?></div><?php endif; ?>
-        <?php if ($error): ?><div class="alert alert-danger small"><?= htmlspecialchars($error) ?></div><?php endif; ?>
+
+        <!-- Alert messages -->
+        <?php if ($message): ?>
+            <div class="alert alert-success small">
+                <?= htmlspecialchars($message) ?>
+            </div>
+        <?php endif; ?>
+        <?php if ($error): ?>
+            <div class="alert alert-danger small">
+                <?= htmlspecialchars($error) ?>
+            </div>
+        <?php endif; ?>
+
+        <!-- Reset password -->
         <div class="card">
             <div class="card-body">
                 <form method="post">

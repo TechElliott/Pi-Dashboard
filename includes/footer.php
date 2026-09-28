@@ -91,6 +91,6 @@
     updateFooterClock();
     setInterval(updateFooterClock, 1000);
 </script>
-<script src="assets/js/dashboard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/dashboard.js') ?: time() ?>"></script>
+<script src="assets/js/dashboard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/script.js') ?: time() ?>"></script>
 </body>
 </html>

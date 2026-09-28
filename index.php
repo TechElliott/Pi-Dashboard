@@ -6,16 +6,18 @@ $active = 'dashboard';
 include __DIR__ . '/includes/header.php';
 ?>
 
+<!-- Device Info -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-0" id="hostnameHeading">System Overview</h1>
-        <p class="text-secondary small mb-0" id="uptimeLine">&nbsp;</p>
+        <h1 class="h4 mb-0" id="hostnameHeading">System Overview</h1>  <!-- Device Name -->
+        <p class="text-secondary small mb-0" id="uptimeLine">&nbsp;</p> <!-- Uptime -->
     </div>
     <span class="badge text-bg-secondary" id="lastUpdated">Loading&hellip;</span>
 </div>
 
 <!-- Stat cards -->
 <div class="row g-3 mb-4">
+    <!-- CPU Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -33,6 +35,8 @@ include __DIR__ . '/includes/header.php';
             </div>
         </div>
     </div>
+
+    <!-- Memory Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -50,6 +54,8 @@ include __DIR__ . '/includes/header.php';
             </div>
         </div>
     </div>
+
+    <!-- Disk Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -67,6 +73,8 @@ include __DIR__ . '/includes/header.php';
             </div>
         </div>
     </div>
+
+    <!-- Temperature -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -83,7 +91,9 @@ include __DIR__ . '/includes/header.php';
     </div>
 </div>
 
+<!-- Main Content -->
 <div class="row g-3">
+    <!-- Services -->
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -97,6 +107,8 @@ include __DIR__ . '/includes/header.php';
             </div>
         </div>
     </div>
+
+    <!-- Apps -->
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
