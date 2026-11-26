@@ -1,0 +1,15 @@
+<?php
+/**
+ * config.local.php  -  database credentials for THIS machine.
+ *
+ * Copy this file to config.local.php and fill it in. config.local.php is
+ * listed in .gitignore so the password never gets committed.
+ *
+ *   cp config.local.php.sample config.local.php
+ *   chmod 640 config.local.php
+ *   sudo chown root:www-data config.local.php
+ */
+define('DB_HOST', 'localhost');
+define('DB_USER', 'dashboard');   // a dedicated MySQL user is safer than root
+define('DB_PASS', 'change-me');
+define('DB_NAME', 'dashboard');

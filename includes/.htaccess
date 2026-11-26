@@ -1,0 +1,2 @@
+# Internal PHP includes are never requested directly
+Require all denied

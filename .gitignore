@@ -1,0 +1,5 @@
+# Machine-specific secrets: never commit
+config.local.php
+
+# Database dumps contain password hashes
+*.sql
