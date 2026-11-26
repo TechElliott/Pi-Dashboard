@@ -222,31 +222,58 @@ that path doesn't exist on your system, the dashboard falls back to
 ## Project structure
 
 ```
-rpi-dashboard/
-├── index.php                    Main dashboard (live stats + previews)
-├── services.php                  Managed services + service discovery panel
-├── apps.php                       Full app launcher management page
-├── apache-status.php               Live Apache mod_status view
-├── phpinfo.php                     Dark-themed phpinfo() page
-├── account.php                    Change password
-├── login.php / logout.php
-├── config.php                     Session, DB, auth helpers, systemd helpers
-├── dashboard-service-ctl.sh       Restricted sudo wrapper for service control
-├── dashboard-power-ctl.sh          Restricted sudo wrapper for reboot/shutdown
-├── api/
-│   ├── stats.php                 GET  -> live system stats (JSON)
-│   ├── services.php              GET  -> managed service statuses, POST -> start/stop/restart
-│   ├── discover_services.php     GET  -> every systemd service on the box, POST -> manage/unmanage/rename
-│   ├── power.php                  POST -> reboot/shutdown (requires typed confirmation)
-│   └── apps.php                   GET/POST/PUT/DELETE -> app shortcuts
-│   └── apache_status.php           GET -> live Apache mod_status data
-│   └── service_details.php         GET -> one managed service's status/uptime/memory/logs
-├── includes/
-│   ├── header.php / footer.php   Shared layout
-├── assets/
-│   ├── css/custom.css     Dark theme styling on top of Bootstrap
-│   ├── js/dashboard.js    Polling, service discovery/toggles, app CRUD
-│   └── img/apps/          (reserved for future custom icon uploads)
+dashboard/
+│
+├── index.php                  Dashboard home: stat cards, service and app previews        S2
+├── apps.php                   App launcher page (add / edit / reorder / delete)           S2
+├── services.php               Managed services + Discover panel                           S2
+├── apache-status.php          Live Apache mod_status view                                 S2
+├── phpinfo.php                Dark-themed phpinfo() page                                  S2
+├── account.php                Change password (also the forced-change page)               S2
+├── login.php                  Sign in (lockout, CSRF, safe redirects)                     S2
+├── logout.php                 Sign out                                                    S2
+├── setup.php                  First-run page: creates the owner account                   S2  NEW
+│
+├── config.php                 Bootstrap: credentials, session, DB, loads auth/access      S1+S2
+├── config.local.php           YOUR DB credentials. Not in git, you create it              S2  (you make this)
+├── config.local.php.sample    Template for config.local.php                               S2  NEW
+│
+├── .htaccess                  Blocks web access to config.local.php and *.sample          S2
+├── .gitignore                 Keeps config.local.php and *.sql out of git                 S2  NEW
+├── README.md                  Install guide (out of date, see "Known stale docs")
+│
+├── dashboard-service-ctl.sh   Restricted sudo wrapper: start/stop/restart a service
+├── dashboard-power-ctl.sh     Restricted sudo wrapper: reboot / shutdown
+│
+├── api/                       JSON endpoints used by the pages
+│   ├── apps.php               GET (guests too) / POST / PUT / DELETE app tiles            S2
+│   ├── services.php           GET managed services / POST start-stop-restart              S2
+│   ├── service_details.php    GET one service's status, uptime, memory, logs             S2
+│   ├── discover_services.php  GET every systemd service / POST manage-unmanage-rename     S2
+│   ├── power.php              POST reboot / shutdown (typed confirmation)                 S2
+│   ├── stats.php              GET live CPU, memory, disk, temperature                     S2
+│   ├── apache_status.php      GET Apache mod_status data                                  S2
+│   └── ping.php               GET "am I still connected and signed in"                    S2
+│
+├── includes/                  Server-side code, never requested directly from a browser
+│   ├── auth.php               Roles, permission list, can(), guards, CSRF, audit, throttle  S2  NEW
+│   ├── access.php             Which apps / services a person may see or control          S2  NEW
+│   ├── migrations.php         Versioned database upgrades                                S1  NEW
+│   ├── header.php             Shared top of page + nav (shown per permission)            S2
+│   ├── footer.php             Shared bottom of page + modals + JS                        S2
+│   └── .htaccess              Denies all direct web access to this folder                S2  NEW
+│
+├── bin/                       Command-line tools. Refuse to run over the web
+│   ├── migrate.php            Database upgrade tool (--status, --dry-run, --owner)       S1  NEW
+│   ├── reset-password.php     Password recovery for any account                          S2  NEW
+│   └── .htaccess              Denies all direct web access to this folder                S1  NEW
+│
+└── assets/                    Files the browser loads directly
+    ├── css/custom.css         Dark theme on top of Bootstrap
+    ├── js/dashboard.js        Polling, service toggles, app management                   S2
+    └── img/
+        ├── favicon.ico
+        └── apps/              Reserved for custom app icons (created automatically if missing)
 ```
 
 The `users`, `apps`, and `service_settings` tables live in your MySQL/MariaDB
