@@ -20,10 +20,10 @@ edited directly. By default it connects to a database named `dashboard`,
 kept separate from any other databases you have (e.g. for other projects):
 
 ```php
-define("DB_HOST", getenv("DB_HOST") ?: "localhost");
-define("DB_USER", getenv("DB_USER") ?: "root");
-define("DB_PASS", getenv("DB_PASS") ?: "your_password");
-define("DB_NAME", getenv("DB_NAME") ?: "dashboard");
+define("DB_HOST", "localhost");
+define("DB_USER", "root");
+define("DB_PASS", "your_password");
+define("DB_NAME", "dashboard");
 ```
 
 Create the database first — in phpMyAdmin, or from the `mysql` CLI:
