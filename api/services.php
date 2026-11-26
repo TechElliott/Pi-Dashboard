@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+$user = require_login();
 header('Content-Type: application/json');
 
 $db = get_db();
@@ -13,11 +13,17 @@ function is_managed(PDO $db, string $service): bool {
 }
 
 if ($method === 'GET') {
-    $stmt = $db->query('SELECT service, label FROM service_settings ORDER BY sort_order ASC, service ASC');
+    if (!can_view_any_service($db, $user)) {
+        forbidden();
+    }
     $result = [];
-    foreach ($stmt->fetchAll() as $row) {
+    foreach (visible_services($db, $user) as $row) {
         $status = service_status($row['service']);
-        $result[] = array_merge($row, $status);
+        $result[] = [
+            'service'     => $row['service'],
+            'label'       => $row['label'],
+            'can_control' => $row['can_control'],
+        ] + $status;
     }
     echo json_encode(['services' => $result]);
     exit;
@@ -29,16 +35,31 @@ if ($method === 'POST') {
     $service = trim($input['service'] ?? '');
     $action = $input['action'] ?? '';
 
-    if (!is_valid_unit_name($service) || !is_managed($db, $service)) {
-        http_response_code(400);
-        echo json_encode(['error' => 'That service is not in your managed list. Add it from the "Discover Services" panel first.']);
-        exit;
+    if (!is_valid_unit_name($service)) {
+        json_error(400, 'Invalid service name.');
+    }
+    // Must be allowed to see AND control this particular service. Non-admins get the same 403
+    // whether the service is unmanaged, admin-only, or just not theirs, so this can't be used
+    // to find out which services exist.
+    $access = service_access($db, $user, $service);
+    if (!$access) {
+        if ($user['is_admin']) {
+            json_error(400, 'That service is not in your managed list. Add it from the "Discover Services" panel first.');
+        }
+        audit('service_denied', $service);
+        forbidden();
+    }
+    if (!$access['can_control']) {
+        audit('service_denied', $service);
+        forbidden();
     }
     if (!in_array($action, ['start', 'stop', 'restart'], true)) {
         http_response_code(400);
         echo json_encode(['error' => 'Invalid action.']);
         exit;
     }
+
+    audit('service_' . $action, $service);
 
     $safeAction = escapeshellarg($action);
     $safeService = escapeshellarg($service . '.service');

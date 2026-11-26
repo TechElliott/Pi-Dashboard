@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+require_permission('view_overview');
 header('Content-Type: application/json');
 
 function read_cpu_snapshot(): array {

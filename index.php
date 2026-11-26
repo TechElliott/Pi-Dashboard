@@ -1,11 +1,22 @@
 <?php
 require_once __DIR__ . '/config.php';
-require_login();
+$me = require_login();
+$showOverview = can('view_overview');
+$showServices = can_view_any_service(get_db(), $me);
 $pageTitle = 'Dashboard';
 $active = 'dashboard';
 include __DIR__ . '/includes/header.php';
 ?>
 
+<?php if (!$me['is_admin'] && !$me['permissions'] && !$showServices): ?>
+<div class="alert alert-info small">
+    <i class="bi bi-info-circle me-1"></i>
+    Your account doesn't have any extra access yet. Apps shared with you will appear below;
+    ask an administrator if you need more.
+</div>
+<?php endif; ?>
+
+<?php if ($showOverview): ?>
 <!-- Device Info -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
@@ -90,9 +101,11 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Main Content -->
 <div class="row g-3">
+    <?php if ($showServices): ?>
     <!-- Services -->
     <div class="col-lg-6">
         <div class="card h-100">
@@ -108,8 +121,10 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 
+    <?php endif; ?>
+
     <!-- Apps -->
-    <div class="col-lg-6">
+    <div class="<?= $showServices ? 'col-lg-6' : 'col-12' ?>">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-grid-3x3-gap-fill me-2"></i>Your Apps</span>

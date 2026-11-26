@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
-require_login();
+$me = require_login();
 $pageTitle = 'Apps';
 $active = 'apps';
 include __DIR__ . '/includes/header.php';
@@ -11,9 +11,11 @@ include __DIR__ . '/includes/header.php';
         <h1 class="h4 mb-0">Your Apps</h1>
         <p class="text-secondary small mb-0">Quick links to everything hosted on your Pi.</p>
     </div>
+    <?php if (can('apps_add')): ?>
     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#appModal" id="addAppBtn">
         <i class="bi bi-plus-lg me-1"></i>Add App
     </button>
+    <?php endif; ?>
 </div>
 
 <div id="appsGrid" class="app-grid">

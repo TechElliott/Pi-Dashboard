@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__ . '/config.php';
-require_login();
+$me = require_login();
+if (!can_view_any_service(get_db(), $me)) {
+    forbidden();
+}
+$canManage = can('services_manage');
 $pageTitle = 'Services';
 $active = 'services';
 include __DIR__ . '/includes/header.php';
@@ -20,6 +24,7 @@ include __DIR__ . '/includes/header.php';
     <div class="col-12 text-secondary small">Loading services&hellip;</div>
 </div>
 
+<?php if ($canManage): ?>
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span><i class="bi bi-search me-2"></i>Discover Services</span>
@@ -37,6 +42,7 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <div class="alert alert-secondary small mt-4">
     <i class="bi bi-info-circle me-1"></i>

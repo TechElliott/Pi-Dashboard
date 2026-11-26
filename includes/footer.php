@@ -1,6 +1,6 @@
 </main>
 
-<?php if (current_user()): ?>
+<?php if (current_user() && (can('power_reboot') || can('power_shutdown'))): ?>
 <!-- Power confirmation modal (triggered from the nav bar on every page) -->
 <div class="modal fade" id="powerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
@@ -23,7 +23,7 @@
 </div>
 <?php endif; ?>
 
-<?php if (current_user()): ?>
+<?php if (current_user() && can('view_service_details')): ?>
 <!-- Service details modal (triggered from any service's Details button, on any page) -->
 <div class="modal fade" id="serviceDetailsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -91,6 +91,6 @@
     updateFooterClock();
     setInterval(updateFooterClock, 1000);
 </script>
-<script src="assets/js/dashboard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/script.js') ?: time() ?>"></script>
+<script src="assets/js/dashboard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/dashboard.js') ?: time() ?>"></script>
 </body>
 </html>

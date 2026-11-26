@@ -1,13 +1,15 @@
 <?php
 /**
  * config.php
- * Core configuration: session bootstrap, MySQL connection, and auth helpers.
+ * Core bootstrap: credentials, hardened session, database connection, and the
+ * auth / access layers (includes/auth.php, includes/access.php).
  *
- * Which services are manageable from the dashboard is no longer hardcoded
- * here — it lives in the `service_settings` table and is edited from the
- * Services page in the UI. The dashboard discovers every systemd service
- * on the machine; toggling one "on" adds a row to that table, which is the
- * only thing api/services.php will let you start/stop.
+ * Database credentials live in config.local.php (NOT committed - see
+ * config.local.php.sample), or in the DB_HOST / DB_USER / DB_PASS / DB_NAME
+ * environment variables. There is deliberately no password in this file.
+ *
+ * Which services are manageable is stored in the `service_settings` table, and
+ * who may do what is stored in the users / user_permissions tables.
  */
 
 // ---- Basic setup -----------------------------------------------------
@@ -15,120 +17,102 @@ error_reporting(E_ALL);
 ini_set('display_errors', '0'); // keep off in production; logs still capture errors
 ini_set('log_errors', '1');
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
 define('BASE_DIR', __DIR__);
 define('ICON_UPLOAD_DIR', BASE_DIR . '/assets/img/apps');
 
-// ---- Database connection -------------------------------------------------
-// Uses environment variables if set (recommended), falling back to these
-// defaults. Consider creating a dedicated MySQL user for this app instead
-// of using root — see README.md for the SQL to do that.
-define("DB_HOST", getenv("DB_HOST") ?: "localhost");
-define("DB_USER", getenv("DB_USER") ?: "root");
-define("DB_PASS", getenv("DB_PASS") ?: "10162008");
-define("DB_NAME", getenv("DB_NAME") ?: "dashboard");
+// ---- Credentials -----------------------------------------------------
+// config.local.php may define DB_HOST, DB_USER, DB_PASS and DB_NAME.
+if (is_file(__DIR__ . '/config.local.php')) {
+    require_once __DIR__ . '/config.local.php';
+}
+defined('DB_HOST') || define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+defined('DB_USER') || define('DB_USER', getenv('DB_USER') ?: 'dashboard');
+defined('DB_PASS') || define('DB_PASS', getenv('DB_PASS') ?: '');
+defined('DB_NAME') || define('DB_NAME', getenv('DB_NAME') ?: 'dashboard');
+
+// Upgrade the database automatically on the first request after an update.
+// Set DASHBOARD_AUTO_MIGRATE=0 to require `php bin/migrate.php` instead.
+defined('AUTO_MIGRATE') || define('AUTO_MIGRATE', getenv('DASHBOARD_AUTO_MIGRATE') !== '0');
+
+// ---- Session ---------------------------------------------------------
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    ini_set('session.use_strict_mode', '1');   // refuse session IDs the server didn't issue
+    ini_set('session.use_only_cookies', '1');
+    session_name('pidash_session');            // own name: doesn't collide with other PHP apps on this host
+    session_set_cookie_params([
+        'lifetime' => 0,                       // ends when the browser closes
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,                    // not readable from JavaScript
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+require_once __DIR__ . '/includes/migrations.php';
 
 // ---- Database ------------------------------------------------------------
+
+// Raw connection with no schema checks. bin/migrate.php uses this directly.
+function connect_db(): PDO {
+    $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
+    return new PDO($dsn, DB_USER, DB_PASS, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+}
+
 function get_db(): PDO {
     static $pdo = null;
     if ($pdo !== null) {
         return $pdo;
     }
-    $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
-    $pdo = new PDO($dsn, DB_USER, DB_PASS, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    try {
+        $pdo = connect_db();
+    } catch (PDOException $e) {
+        error_log('[Pi Dashboard] Database connection failed: ' . $e->getMessage());
+        if (PHP_SAPI === 'cli') {
+            throw $e;
+        }
+        http_response_code(500);
+        header('Content-Type: text/plain');
+        echo "Could not connect to the database.\n"
+           . "Check the credentials in config.local.php (see config.local.php.sample).\n";
+        exit;
+    }
     ensure_schema($pdo);
     return $pdo;
 }
 
-// Idempotent: creates the dashboard's tables in the target database if they
-// don't already exist, and seeds a default admin user. Safe to run on every
-// request — CREATE TABLE IF NOT EXISTS / INSERT IGNORE are both no-ops once
-// the schema is in place.
+// Schema lives in includes/migrations.php (versioned, re-runnable, locked).
+// The common case - already up to date - costs one small query per request.
+// No default admin is created here: the owner account is made by first-run
+// setup (setup.php), or promoted from "admin" by the migration on an existing install.
 function ensure_schema(PDO $pdo): void {
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS users (
-            id            INT AUTO_INCREMENT PRIMARY KEY,
-            username      VARCHAR(64) NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
-            created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uniq_username (username)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS apps (
-            id          INT AUTO_INCREMENT PRIMARY KEY,
-            name        VARCHAR(100) NOT NULL,
-            url         VARCHAR(500) NOT NULL,
-            icon        VARCHAR(64) NOT NULL DEFAULT 'bi-app',
-            color       VARCHAR(7) NOT NULL DEFAULT '#0d6efd',
-            sort_order  INT NOT NULL DEFAULT 0,
-            created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-
-    // The set of systemd services the dashboard is allowed to show/control.
-    // `service` is the real unit name (without .service); presence of a row
-    // here is what makes a service "managed" — api/services.php only ever
-    // acts on services that have a row in this table.
-    $pdo->exec("
-        CREATE TABLE IF NOT EXISTS service_settings (
-            service     VARCHAR(150) NOT NULL PRIMARY KEY,
-            label       VARCHAR(150) NOT NULL,
-            sort_order  INT NOT NULL DEFAULT 0,
-            created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    ");
-
-    // Default admin user: username "admin", password "changeme".
-    // Change this password from the account page immediately after first login.
-    $stmt = $pdo->prepare("INSERT IGNORE INTO users (username, password_hash) VALUES (?, ?)");
-    $stmt->execute(['admin', '$2b$12$J2IOQo/T9zYmFyHjhM7yv.kAI3zW4IPkoS5b8q.FPj6WD76IrJuru']);
-}
-
-// ---- Auth helpers ----------------------------------------------------
-function current_user(): ?array {
-    return $_SESSION['user'] ?? null;
-}
-
-function require_login(): void {
-    if (!current_user()) {
-        // If this is an API/AJAX call, respond with JSON 401 instead of redirecting.
-        if (str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/api/')) {
-            http_response_code(401);
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Not authenticated']);
-            exit;
-        }
-        header('Location: login.php');
+    if (Migrator::isUpToDate($pdo)) {
+        return;
+    }
+    if (!AUTO_MIGRATE) {
+        http_response_code(503);
+        header('Content-Type: text/plain');
+        echo "The database needs upgrading. Run: php bin/migrate.php\n";
+        exit;
+    }
+    try {
+        (new Migrator($pdo))->run();
+    } catch (Throwable $e) {
+        error_log('[Pi Dashboard] Database upgrade failed: ' . $e->getMessage());
+        http_response_code(500);
+        header('Content-Type: text/plain');
+        echo "Database upgrade failed. Check the server error log, or run: php bin/migrate.php\n";
         exit;
     }
 }
 
-function verify_csrf(): void {
-    $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
-        http_response_code(403);
-        header('Content-Type: application/json');
-        echo json_encode(['error' => 'Invalid CSRF token']);
-        exit;
-    }
-}
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/access.php';
 
-function csrf_token(): string {
-    if (empty($_SESSION['csrf_token'])) {
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    }
-    return $_SESSION['csrf_token'];
-}
-
-if (!is_dir(ICON_UPLOAD_DIR)) {
+if (PHP_SAPI !== 'cli' && !is_dir(ICON_UPLOAD_DIR)) {
     @mkdir(ICON_UPLOAD_DIR, 0770, true);
 }
 

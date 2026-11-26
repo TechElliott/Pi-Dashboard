@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+require_permission('view_apache');
 header('Content-Type: application/json');
 
 function parse_scoreboard(string $board): array {

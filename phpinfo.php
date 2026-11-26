@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
-require_login();
+require_permission('view_phpinfo');
 $pageTitle = 'PHP Info';
 $active = 'phpinfo';
 

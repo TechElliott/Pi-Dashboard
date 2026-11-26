@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+$user = require_permission('services_manage');
 header('Content-Type: application/json');
 
 // Parses `systemctl list-units --type=service --all` output into
@@ -57,10 +57,12 @@ if ($method === 'GET') {
     $allNames = array_unique(array_merge(array_keys($units), array_keys($files)));
     sort($allNames);
 
-    $managedStmt = $db->query('SELECT service, label FROM service_settings');
+    $managedStmt = $db->query('SELECT service, label, admin_only FROM service_settings');
     $managed = [];
+    $locked = [];
     foreach ($managedStmt->fetchAll() as $row) {
         $managed[$row['service']] = $row['label'];
+        $locked[$row['service']] = (bool) (int) $row['admin_only'];
     }
 
     $result = [];
@@ -73,6 +75,8 @@ if ($method === 'GET') {
             'state'       => $units[$name]['state'] ?? 'unknown',
             'enabled'     => $files[$name] ?? false,
             'managed'     => isset($managed[$name]),
+            // Admin-only services can't be changed by non-admins; the UI can grey them out.
+            'locked'      => !$user['is_admin'] && !empty($locked[$name]),
             'label'       => $managed[$name] ?? prettify_label($name, $description),
         ];
     }
@@ -93,14 +97,27 @@ if ($method === 'POST') {
         exit;
     }
 
+    // Non-admins can never touch a service an admin has marked admin-only.
+    if (!$user['is_admin']) {
+        $lock = $db->prepare('SELECT admin_only FROM service_settings WHERE service = ?');
+        $lock->execute([$service]);
+        if ((int) $lock->fetchColumn() === 1) {
+            audit('service_manage_denied', $service, ['action' => $action]);
+            forbidden();
+        }
+    }
+
     if ($action === 'manage') {
         $label = trim($input['label'] ?? '') ?: prettify_label($service, '');
         $maxOrder = (int) $db->query('SELECT COALESCE(MAX(sort_order), -1) FROM service_settings')->fetchColumn();
+        // Services added by an admin start available (subject to permissions); services added by anyone
+        // else start admin-only until an admin opens them up.
         $stmt = $db->prepare('
-            INSERT INTO service_settings (service, label, sort_order) VALUES (?, ?, ?)
+            INSERT INTO service_settings (service, label, sort_order, admin_only) VALUES (?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE label = VALUES(label)
         ');
-        $stmt->execute([$service, $label, $maxOrder + 1]);
+        $stmt->execute([$service, $label, $maxOrder + 1, $user['is_admin'] ? 0 : 1]);
+        audit('service_managed', $service);
         echo json_encode(['success' => true]);
         exit;
     }
@@ -108,6 +125,7 @@ if ($method === 'POST') {
     if ($action === 'unmanage') {
         $stmt = $db->prepare('DELETE FROM service_settings WHERE service = ?');
         $stmt->execute([$service]);
+        audit('service_unmanaged', $service);
         echo json_encode(['success' => true]);
         exit;
     }
@@ -121,6 +139,7 @@ if ($method === 'POST') {
         }
         $stmt = $db->prepare('UPDATE service_settings SET label = ? WHERE service = ?');
         $stmt->execute([$label, $service]);
+        audit('service_renamed', $service, ['label' => $label]);
         echo json_encode(['success' => true]);
         exit;
     }

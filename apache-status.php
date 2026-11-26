@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
-require_login();
+require_permission('view_apache');
 $pageTitle = 'Apache Status';
 $active = 'apache';
 include __DIR__ . '/includes/header.php';

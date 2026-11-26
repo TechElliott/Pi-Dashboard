@@ -1,1 +1,6 @@
+# Never serve PHP sources or secrets directly
+<FilesMatch "^(config\.local\.php|.*\.sample)$">
+    Require all denied
+</FilesMatch>
+
 Options -Indexes

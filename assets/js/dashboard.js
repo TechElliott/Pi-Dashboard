@@ -16,6 +16,15 @@
         });
         return fetch(url, options).then(async (res) => {
             const data = await res.json().catch(() => ({}));
+            // Session ended (expired, signed out elsewhere, or account disabled): go sign in again.
+            if (res.status === 401) {
+                window.location.href = 'login.php';
+                throw new Error('Your session has ended. Redirecting to sign in…');
+            }
+            if (res.status === 403 && data.code === 'password_change_required') {
+                window.location.href = 'account.php?force=1';
+                throw new Error('You need to change your password first.');
+            }
             if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
             return data;
         });
@@ -53,6 +62,8 @@
             .then(async (res) => {
                 if (res.ok) {
                     setConnectionState('online');
+                } else if (res.status === 401) {
+                    window.location.href = 'login.php';
                 } else {
                     const body = await res.text().catch(() => '');
                     console.warn(`[Pi Dashboard] Connection check got HTTP ${res.status} from api/ping.php:`, body);

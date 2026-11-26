@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+$user = require_login();
 header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -25,12 +25,21 @@ if (!isset($actionMap[$action])) {
     exit;
 }
 
+// Reboot and shutdown are separate permissions: restarting is recoverable, powering off remotely is not.
+if (!user_can($user, $action === 'reboot' ? 'power_reboot' : 'power_shutdown')) {
+    audit('power_denied', $action);
+    forbidden();
+}
+
 $expected = $actionMap[$action]['phrase'];
 if ($confirm !== $expected) {
     http_response_code(400);
     echo json_encode(['error' => "Type $expected exactly to confirm."]);
     exit;
 }
+
+// Logged BEFORE running: a successful reboot or shutdown never returns to write anything afterwards.
+audit('power_' . $action);
 
 $safeAction = escapeshellarg($actionMap[$action]['systemctl_action']);
 $cmd = "sudo /usr/local/bin/dashboard-power-ctl.sh $safeAction 2>&1";

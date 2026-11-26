@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
-require_login();
+$user = require_permission('view_service_details');
 header('Content-Type: application/json');
 
 function is_managed(PDO $db, string $service): bool {
@@ -36,10 +36,15 @@ function format_duration(int $seconds): string {
 $service = trim($_GET['service'] ?? '');
 $db = get_db();
 
-if (!is_valid_unit_name($service) || !is_managed($db, $service)) {
-    http_response_code(400);
-    echo json_encode(['error' => 'That service is not in your managed list.']);
-    exit;
+if (!is_valid_unit_name($service)) {
+    json_error(400, 'Invalid service name.');
+}
+// Same rule as the services list: if you can't see it, you can't read its details or logs.
+if (!service_access($db, $user, $service)) {
+    if ($user['is_admin']) {
+        json_error(400, 'That service is not in your managed list.');
+    }
+    forbidden();
 }
 
 $safe = escapeshellarg($service . '.service');
