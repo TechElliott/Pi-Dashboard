@@ -1,5 +1,6 @@
 # Machine-specific secrets: never commit
 config.local.php
+.gitignore
 
 # Database dumps contain password hashes
 *.sql
