@@ -4,10 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= isset($pageTitle) ? htmlspecialchars($pageTitle) . ' · ' : '' ?>Pi Dashboard</title>
-    <link rel="icon" href="assets/img/favicon.ico">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/custom.css?v=<?= @filemtime(__DIR__ . '/../assets/css/custom.css') ?: time() ?>" rel="stylesheet">
+    <link rel="icon" href="assets/img/favicon.ico">
 </head>
 <body>
 <?php
@@ -17,6 +17,7 @@ $navApache = $u && user_can($u, 'view_apache');
 $navPhpinfo = $u && user_can($u, 'view_phpinfo');
 $navReboot = $u && user_can($u, 'power_reboot');
 $navShutdown = $u && user_can($u, 'power_shutdown');
+$navUsers = $u && $u['is_admin'];
 ?>
     <nav class="navbar navbar-expand-lg border-bottom sticky-top navbar-dark">
         <div class="container-fluid px-3 px-md-4">
@@ -24,6 +25,13 @@ $navShutdown = $u && user_can($u, 'power_shutdown');
                 <i class="bi bi-hdd-rack-fill text-primary fs-4"></i>
                 <span class="fw-semibold">Pi Dashboard</span>
             </a>
+            <?php if (!$u): ?>
+                <?php if (($active ?? '') !== 'login'): ?>
+                <a class="btn btn-sm btn-primary" href="login.php">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Sign in
+                </a>
+                <?php endif; ?>
+            <?php else: ?>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
                 <span class="navbar-toggler-icon"></span>
             </button>
@@ -54,6 +62,13 @@ $navShutdown = $u && user_can($u, 'power_shutdown');
                             <i class="bi bi-grid-3x3-gap-fill me-1"></i>Apps
                         </a>
                     </li>
+                    <?php if ($navUsers): ?>
+                    <li class="nav-item">
+                        <a class="nav-link <?= ($active ?? '') === 'users' ? 'active' : '' ?>" href="users.php">
+                            <i class="bi bi-people-fill me-1"></i>Users
+                        </a>
+                    </li>
+                    <?php endif; ?>
                 </ul>
 
                 <div class="d-flex align-items-center gap-3">
@@ -81,7 +96,11 @@ $navShutdown = $u && user_can($u, 'power_shutdown');
                                 <i class="bi bi-person-circle"></i> <?= htmlspecialchars($u['username']) ?>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
-                                <li><h6 class="dropdown-header"><?= htmlspecialchars(ucfirst($u['role'])) ?></h6></li>
+                                <li>
+                                    <h6 class="dropdown-header">
+                                        <?= htmlspecialchars(ucfirst($u['role'])) ?>
+                                    </h6>
+                                </li>
                                 <li>
                                     <a class="dropdown-item" href="account.php">
                                         <i class="bi bi-key me-2"></i>Change password
@@ -107,6 +126,7 @@ $navShutdown = $u && user_can($u, 'power_shutdown');
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
     </nav>
     <main class="container-fluid px-3 px-md-4 py-4">

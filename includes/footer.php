@@ -92,5 +92,8 @@
     setInterval(updateFooterClock, 1000);
 </script>
 <script src="assets/js/dashboard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/dashboard.js') ?: time() ?>"></script>
+<?php foreach (($extraScripts ?? []) as $extraScript): // page-specific scripts, e.g. user.php sets ['assets/js/users.js'] ?>
+<script src="<?= htmlspecialchars($extraScript) ?>?v=<?= @filemtime(__DIR__ . '/../' . $extraScript) ?: time() ?>"></script>
+<?php endforeach; ?>
 </body>
 </html>

@@ -571,19 +571,50 @@
         return (url ?? '').replace(/\{host\}/g, window.location.hostname);
     }
 
+    // What this person may do with apps (set by apps.php; the server enforces it regardless,
+    // this only decides which buttons are drawn).
+    const CAPS = Object.assign({ add: false, edit: false, delete: false, setVisibility: false }, window.APP_CAPS || {});
+
+    // Only ever draw http(s) links. The server refuses anything else, but a stray old row
+    // shouldn't be able to put a script link on the page.
+    function safeHref(url) {
+        const resolved = resolveAppUrl(url);
+        return /^https?:\/\//i.test(resolved) ? resolved : '#';
+    }
+
+    // The small label on each tile for people who can change visibility.
+    function visibilityBadgeHTML(app) {
+        let icon = 'bi-eye-slash';
+        let text = 'Hidden';
+        let extra = '';
+        if (app.visibility === 'public') {
+            icon = 'bi-globe2'; text = 'Public'; extra = ' app-vis-public';
+        } else if (app.visibility === 'signed_in') {
+            icon = 'bi-person-check'; text = 'Signed-in';
+        } else if (app.visibility === 'specific') {
+            const n = (app.allowed_users || []).length;
+            icon = 'bi-people';
+            text = n ? `${n} ${n === 1 ? 'person' : 'people'}` : 'Nobody yet';
+        }
+        return `<div class="app-vis${extra}" title="Who can see this app"><i class="bi ${icon}"></i> ${escapeHTML(text)}</div>`;
+    }
+
     function appTileHTML(app, editable) {
-        const editBtn = editable
-            ? `<button class="app-edit-btn edit-app-btn" data-id="${app.id}" title="Edit"><i class="bi bi-pencil-fill"></i></button>`
+        // The pencil opens the editor, which is also where Delete lives, so it's shown if either is allowed.
+        const editBtn = editable && (CAPS.edit || CAPS.delete)
+            ? `<button class="app-edit-btn edit-app-btn" data-id="${app.id}" title="${CAPS.edit ? 'Edit' : 'Details'}"><i class="bi bi-pencil-fill"></i></button>`
             : '';
-        const dragHandle = editable
+        const dragHandle = editable && CAPS.edit
             ? `<span class="app-drag-handle" title="Drag to reorder"><i class="bi bi-grip-vertical"></i></span>`
             : '';
+        const badge = editable && CAPS.setVisibility ? visibilityBadgeHTML(app) : '';
         return `<div class="app-tile-wrapper" data-id="${app.id}">
             ${dragHandle}
             ${editBtn}
-            <a class="app-tile" href="${escapeAttr(resolveAppUrl(app.url))}" target="_blank" rel="noopener">
+            <a class="app-tile" href="${escapeAttr(safeHref(app.url))}" target="_blank" rel="noopener">
                 <div class="app-icon" style="background-color:${escapeAttr(app.color)}"><i class="bi ${escapeAttr(app.icon)}"></i></div>
                 <div class="app-name">${escapeHTML(app.name)}</div>
+                ${badge}
             </a>
         </div>`;
     }
@@ -598,12 +629,13 @@
     }
 
     let appsCache = [];
+    let usersCache = []; // regular users, for the "specific people" picker (only sent to people who can set visibility)
     let appsSortable = null;
     let reorderInFlight = false;
 
     function initAppsSortable() {
         const gridEl = document.getElementById('appsGrid');
-        if (!gridEl || typeof Sortable === 'undefined' || appsSortable) return;
+        if (!gridEl || typeof Sortable === 'undefined' || appsSortable || !CAPS.edit) return;
 
         appsSortable = new Sortable(gridEl, {
             animation: 150,
@@ -635,15 +667,19 @@
         if (!previewEl && !gridEl) return;
 
         jsonFetch('api/apps.php')
-            .then(({ apps }) => {
+            .then(({ apps, users }) => {
                 appsCache = apps;
+                usersCache = users || [];
                 if (previewEl) {
+                    const emptyMsg = previewEl.dataset.empty || 'No apps yet.';
                     previewEl.innerHTML = apps.map(a => appTileHTML(a, false)).join('') ||
-                        '<div class="text-secondary small">No apps yet. Add one from the Apps page.</div>';
+                        `<div class="text-secondary small">${escapeHTML(emptyMsg)}</div>`;
                 }
                 if (gridEl) {
                     gridEl.innerHTML = apps.map(a => appTileHTML(a, true)).join('') ||
-                        '<div class="text-secondary small">No apps yet. Click "Add App" to create your first shortcut.</div>';
+                        `<div class="text-secondary small">${CAPS.add
+                            ? 'No apps yet. Click "Add App" to create your first shortcut.'
+                            : 'No apps have been shared with you yet.'}</div>`;
                     initAppsSortable();
                 }
             })
@@ -672,6 +708,66 @@
         const deleteBtn = document.getElementById('deleteAppBtn');
         const previewIcon = document.getElementById('previewIcon');
         const previewName = document.getElementById('previewName');
+        const fieldsEl = document.getElementById('appFields');
+        const saveBtn = document.getElementById('saveAppBtn');
+        const hiddenNote = document.getElementById('hiddenNote');
+        // Present only when this person may change visibility.
+        const visSelect = document.getElementById('appVisibility');
+        const visHelp = document.getElementById('visibilityHelp');
+        const specificWrapper = document.getElementById('specificWrapper');
+        const specificBox = document.getElementById('specificUsers');
+
+        const VIS_HELP = {
+            hidden: 'Only administrators and whoever created the app can see it.',
+            specific: 'Only the people you choose below, plus administrators and whoever created it.',
+            signed_in: 'Everyone with an account can see it once they sign in.',
+            public: 'Anyone who can reach this dashboard will see this app\'s name and address without signing in. ' +
+                    'This only controls the tile, not the app: the app\'s own login is what protects it.',
+        };
+
+        function renderSpecificUsers(selectedIds) {
+            if (!specificBox) return;
+            specificBox.replaceChildren();
+            if (!usersCache.length) {
+                const none = document.createElement('div');
+                none.className = 'small text-secondary';
+                none.textContent = 'There are no regular users to choose from yet.';
+                specificBox.appendChild(none);
+                return;
+            }
+            usersCache.forEach((u) => {
+                const row = document.createElement('div');
+                row.className = 'form-check';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'form-check-input specific-user';
+                box.id = 'specificUser' + u.id;
+                box.value = String(u.id);
+                box.checked = selectedIds.indexOf(u.id) !== -1;
+                const label = document.createElement('label');
+                label.className = 'form-check-label';
+                label.htmlFor = box.id;
+                label.textContent = u.username + (u.active ? '' : ' (disabled)');
+                row.appendChild(box);
+                row.appendChild(label);
+                specificBox.appendChild(row);
+            });
+        }
+
+        function updateVisibilityUi() {
+            if (!visSelect) return;
+            visHelp.textContent = VIS_HELP[visSelect.value] || '';
+            visHelp.classList.toggle('text-warning', visSelect.value === 'public');
+            specificWrapper.classList.toggle('d-none', visSelect.value !== 'specific');
+        }
+        if (visSelect) visSelect.addEventListener('change', updateVisibilityUi);
+
+        function setVisibilityFields(visibility, allowedIds) {
+            if (!visSelect) return;
+            visSelect.value = visibility || 'hidden';
+            renderSpecificUsers(allowedIds || []);
+            updateVisibilityUi();
+        }
 
         function updatePreview() {
             previewIcon.innerHTML = `<i class="bi ${iconSelect.value}"></i>`;
@@ -739,6 +835,10 @@
             updateFieldVisibility();
             document.getElementById('appModalTitle').textContent = 'Add App';
             deleteBtn.classList.add('d-none');
+            fieldsEl.disabled = false;
+            saveBtn.classList.remove('d-none');
+            if (hiddenNote) hiddenNote.classList.remove('d-none');   // new apps start hidden
+            setVisibilityFields('hidden', []);                        // ...and that is the default choice
             updatePreview();
         }
 
@@ -755,8 +855,13 @@
             populateFromUrl(app.url);
             iconSelect.value = app.icon;
             colorInput.value = app.color;
-            document.getElementById('appModalTitle').textContent = 'Edit App';
-            deleteBtn.classList.remove('d-none');
+            document.getElementById('appModalTitle').textContent = CAPS.edit ? 'Edit App' : 'App details';
+            // Someone allowed to delete but not edit sees the details, locked, with just Delete available.
+            fieldsEl.disabled = !CAPS.edit;
+            saveBtn.classList.toggle('d-none', !CAPS.edit);
+            deleteBtn.classList.toggle('d-none', !CAPS.delete);
+            if (hiddenNote) hiddenNote.classList.add('d-none');
+            setVisibilityFields(app.visibility, app.allowed_users || []);
             updatePreview();
             modal.show();
         });
@@ -775,6 +880,24 @@
                 color: colorInput.value,
             };
             const id = idInput.value;
+
+            // Who can see it: only sent by people who are allowed to choose.
+            if (visSelect) {
+                const previous = id ? (appsCache.find(a => String(a.id) === String(id)) || {}).visibility : null;
+                payload.visibility = visSelect.value;
+                if (visSelect.value === 'specific') {
+                    payload.allowed_users = Array.from(document.querySelectorAll('.specific-user'))
+                        .filter(c => c.checked).map(c => parseInt(c.value, 10));
+                    if (!payload.allowed_users.length &&
+                        !confirm('No one is selected, so only administrators and the person who created this app will be able to see it. Continue?')) {
+                        return;
+                    }
+                }
+                if (visSelect.value === 'public' && previous !== 'public' &&
+                    !confirm('Make this app visible to everyone, including people who are not signed in?\n\nThey will see its name and address.')) {
+                    return;
+                }
+            }
             const req = id
                 ? jsonFetch('api/apps.php', { method: 'PUT', body: JSON.stringify({ ...payload, id }) })
                 : jsonFetch('api/apps.php', { method: 'POST', body: JSON.stringify(payload) });

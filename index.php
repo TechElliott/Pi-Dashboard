@@ -1,5 +1,45 @@
 <?php
 require_once __DIR__ . '/config.php';
+
+// Not signed in: show the guest home page (the apps marked Public) instead of the login screen.
+// A brand-new install with no owner yet goes to setup first.
+if (!current_user()) {
+    if (!owner_exists()) {
+        header('Location: setup.php');
+        exit;
+    }
+    $pageTitle = 'Welcome';
+    $active = 'dashboard';
+    // Someone whose session just expired lands here now (not on the login page), so say why.
+    $notice = (string) ($_SESSION['login_notice'] ?? '');
+    unset($_SESSION['login_notice']);
+    include __DIR__ . '/includes/header.php';
+    ?>
+    <?php if ($notice !== ''): ?>
+    <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i><?= htmlspecialchars($notice) ?></div>
+    <?php endif; ?>
+    <div class="text-center py-4 mb-3">
+        <i class="bi bi-hdd-rack-fill display-4 text-primary"></i>
+        <h1 class="h3 mt-3 mb-1">Pi Dashboard</h1>
+        <p class="text-secondary mb-0">Apps available to everyone on this network.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div id="appsPreview" class="app-grid" data-empty="No apps are available without signing in.">
+                <div class="text-secondary small">Loading apps&hellip;</div>
+            </div>
+        </div>
+    </div>
+
+    <p class="text-center text-secondary small mt-4">
+        Have an account? <a href="login.php">Sign in</a> to see more.
+    </p>
+    <?php
+    include __DIR__ . '/includes/footer.php';
+    exit;
+}
+
 $me = require_login();
 $showOverview = can('view_overview');
 $showServices = can_view_any_service(get_db(), $me);
@@ -131,7 +171,8 @@ include __DIR__ . '/includes/header.php';
                 <a href="apps.php" class="btn btn-sm btn-outline-secondary">Manage all</a>
             </div>
             <div class="card-body">
-                <div id="appsPreview" class="app-grid">
+                <div id="appsPreview" class="app-grid"
+                     data-empty="<?= can('apps_add') ? 'No apps yet. Add one from the Apps page.' : 'No apps have been shared with you yet.' ?>">
                     <div class="text-secondary small">Loading apps&hellip;</div>
                 </div>
             </div>

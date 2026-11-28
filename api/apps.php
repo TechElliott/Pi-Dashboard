@@ -11,7 +11,13 @@ function validate_url(string $url): bool {
     // the dashboard itself was loaded from) — swap in a dummy valid hostname
     // just to check the rest of the URL's shape is sane.
     $test = str_replace('{host}', 'placeholder-host.example', $url);
-    return (bool) filter_var($test, FILTER_VALIDATE_URL);
+    if (!filter_var($test, FILTER_VALIDATE_URL)) {
+        return false;
+    }
+    // Only web links. PHP's URL check also accepts things like javascript: addresses, which would
+    // run script when someone clicks the tile. Now that other people can create apps and make them
+    // visible to everyone, the link has to be a plain http(s) one.
+    return in_array(strtolower((string) parse_url($test, PHP_URL_SCHEME)), ['http', 'https'], true);
 }
 
 function validate_color(string $color): bool {
@@ -27,7 +33,7 @@ function bad_request(string $message): never {
     json_error(400, $message);
 }
 
-/** Keep only ids that belong to real users. */
+/** Keep only ids that belong to real, regular users (admins and the owner already see every app). */
 function existing_user_ids(PDO $db, $ids): array {
     if (!is_array($ids)) {
         return [];
@@ -37,7 +43,7 @@ function existing_user_ids(PDO $db, $ids): array {
         return [];
     }
     $in = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $db->prepare("SELECT id FROM users WHERE id IN ($in)");
+    $stmt = $db->prepare("SELECT id FROM users WHERE id IN ($in) AND role = 'user'");
     $stmt->execute($ids);
     return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
@@ -53,7 +59,16 @@ function replace_app_access(PDO $db, int $appId, array $userIds): void {
 switch ($method) {
     case 'GET':
         // Guests and signed-in users alike: what comes back is filtered in SQL by visibility.
-        echo json_encode(['apps' => list_visible_apps($db, $user)]);
+        $out = ['apps' => list_visible_apps($db, $user)];
+        if (user_can($user, 'apps_set_visibility')) {
+            // For the "specific people" picker. Regular users only: admins and the owner already see
+            // every app, so there is nobody to pick for them.
+            $out['users'] = array_map(
+                fn($r) => ['id' => (int) $r['id'], 'username' => $r['username'], 'active' => (bool) (int) $r['is_active']],
+                $db->query("SELECT id, username, is_active FROM users WHERE role = 'user' ORDER BY username ASC")->fetchAll()
+            );
+        }
+        echo json_encode($out);
         break;
 
     case 'POST':
