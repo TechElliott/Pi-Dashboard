@@ -107,35 +107,6 @@ is no default username or password.
 - **Whoever opens the setup page first becomes the owner**, so do this right
   after installing, before anyone else on your network finds the page.
 
-## Upgrading from an older version
-
-Older versions had a single `admin` account and kept the database password in
-`config.php`. To upgrade:
-
-1. **Back up** your files and the database
-   (`mysqldump -u root -p dashboard > dashboard-backup.sql`).
-2. Copy the new files over the old ones, then create `config.local.php` as in
-   step 2 (the new `config.php` no longer contains a password).
-3. Run the upgrade from the command line **before** opening the site in a
-   browser, as the web server user so it can read the config:
-   ```bash
-   cd /var/www/html
-   sudo -u www-data php bin/migrate.php --status     # what's applied / pending
-   sudo -u www-data php bin/migrate.php --dry-run    # shows what it would do, changes nothing
-   sudo -u www-data php bin/migrate.php              # does it
-   ```
-4. Your existing `admin` account becomes the **owner**. If its password is
-   still the old default it must be changed at next sign-in. All of your
-   existing apps become **hidden** (visible to administrators only) until you
-   choose who can see them. If your owner account has a different name, use
-   `--owner=THEIRNAME`.
-
-The upgrade is safe to re-run, and the dashboard also runs any pending upgrade
-by itself on the first page load after an update. To turn that off and
-require the command above, set the environment variable
-`DASHBOARD_AUTO_MIGRATE=0`. There is no automatic undo: if something goes
-wrong, restore your backup.
-
 ## 4. Allow the web server to control services (required for the Services page)
 
 Services are discovered live from `systemctl` and managed entirely from the
@@ -424,7 +395,7 @@ Passwords, including temporary ones, are never logged.
 ## Project structure
 
 ```
-rpi-dashboard/
+dashboard/
 ├── index.php                    Dashboard home (signed in) / guest home page
 ├── apps.php                     Apps launcher: add, edit, reorder, visibility
 ├── services.php                 Managed services + discovery panel
