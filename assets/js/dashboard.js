@@ -265,35 +265,75 @@
     // ---------------------------------------------------------------
     // Services — managed list (start/stop, rename, remove)
     // ---------------------------------------------------------------
+    // What this person may do with services (set by services.php / index.php). The server enforces
+    // all of it regardless; this only decides which buttons are drawn.
+    const SCAPS = Object.assign({ manage: false, details: false, admin: false }, window.SERVICE_CAPS || {});
+
+    // What stopping each well-known service would cost. Shown before stopping anything marked admin-only.
+    const STOP_WARNINGS = {
+        'apache2': 'Stopping Apache takes this dashboard offline. You would have to start it again from the server itself (for example over SSH).',
+        'nginx': 'Stopping the web server takes this dashboard offline. You would have to start it again from the server itself (for example over SSH).',
+        'mariadb': 'Stopping the database means nobody can sign in to this dashboard, and anything else that uses it stops working too.',
+        'mysql': 'Stopping the database means nobody can sign in to this dashboard, and anything else that uses it stops working too.',
+        'ssh': 'Stopping SSH ends remote terminal access to this server.',
+        'sshd': 'Stopping SSH ends remote terminal access to this server.',
+        'tailscaled': 'Stopping Tailscale cuts any access to this server that goes through your tailnet.',
+        'pihole-FTL': 'Stopping Pi-hole stops DNS and ad blocking for every device that uses it.',
+        'ttyd': 'Stopping the web terminal closes it for everyone who is using it.',
+    };
+    function stopWarning(service, label) {
+        const why = STOP_WARNINGS[service] ||
+            'This service is marked admin-only because stopping it can disrupt the server or the network.';
+        return `Stop "${label}"?\n\n${why}`;
+    }
+
     function serviceRowHTML(svc, compact) {
         const dotClass = svc.active ? 'active' : (svc.state === 'unknown' ? 'unknown' : 'inactive');
         const stateLabel = svc.active ? 'Running' : (svc.state === 'unknown' ? 'Unknown' : 'Stopped');
         const btnLabel = svc.active ? 'Stop' : 'Start';
         const btnClass = svc.active ? 'btn-outline-danger' : 'btn-outline-success';
+        const adminOnly = svc.admin_only === true;   // only admins are ever sent this
         const wrapOpen = compact ? '' : '<div class="col-md-6 col-xl-4">';
         const wrapClose = compact ? '' : '</div>';
-        const detailsBtn = `
+
+        // Start/Stop only if this person can control this service (view-only people just see its state).
+        const toggleBtn = svc.can_control ? `
+            <button class="btn btn-sm ${btnClass} toggle-service-btn" data-service="${svc.service}" data-label="${escAttr(svc.label)}" data-admin-only="${adminOnly ? 1 : 0}" data-action="${svc.active ? 'stop' : 'start'}">
+                ${btnLabel}
+            </button>` : '';
+        const detailsBtn = SCAPS.details ? `
             <button class="btn btn-sm btn-outline-secondary details-service-btn" data-service="${svc.service}" data-label="${escAttr(svc.label)}" title="Details">
                 <i class="bi bi-info-lg"></i>
-            </button>`;
-        const manageBtns = compact ? '' : `
+            </button>` : '';
+        // Admins and the owner: the admin-only lock, and who has access.
+        const adminBtns = (!compact && SCAPS.admin) ? `
+            <button class="btn btn-sm btn-outline-secondary toggle-admin-only-btn" data-service="${svc.service}" data-label="${escAttr(svc.label)}" data-admin-only="${adminOnly ? 1 : 0}"
+                    title="${adminOnly ? 'Admin-only. Click to let regular users use it' : 'Click to make this admin-only'}">
+                <i class="bi ${adminOnly ? 'bi-lock-fill text-warning' : 'bi-unlock'}"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-secondary service-access-btn" data-service="${svc.service}" data-label="${escAttr(svc.label)}" title="Who has access">
+                <i class="bi bi-people"></i>
+            </button>` : '';
+        const manageBtns = (!compact && SCAPS.manage) ? `
             <button class="btn btn-sm btn-outline-secondary rename-service-btn" data-service="${svc.service}" data-label="${escAttr(svc.label)}" title="Rename">
                 <i class="bi bi-pencil"></i>
             </button>
             <button class="btn btn-sm btn-outline-secondary remove-service-btn" data-service="${svc.service}" title="Remove from managed list">
                 <i class="bi bi-x-lg"></i>
-            </button>`;
+            </button>` : '';
+        // On the compact dashboard list the lock button isn't drawn, so show the state as a small mark instead.
+        const lockMark = (compact && adminOnly)
+            ? ' <i class="bi bi-lock-fill text-warning" title="Admin-only: regular users can\'t see or control this"></i>' : '';
         return `${wrapOpen}
             <div class="service-row" data-service="${svc.service}">
                 <div>
-                    <div class="service-name"><span class="status-dot ${dotClass}"></span>${escHTML(svc.label)}</div>
+                    <div class="service-name"><span class="status-dot ${dotClass}"></span>${escHTML(svc.label)}${lockMark}</div>
                     <div class="text-secondary small">${stateLabel}${svc.enabled ? ' · enabled at boot' : ''}</div>
                 </div>
-                <div class="d-flex align-items-center gap-1">
-                    <button class="btn btn-sm ${btnClass} toggle-service-btn" data-service="${svc.service}" data-action="${svc.active ? 'stop' : 'start'}">
-                        ${btnLabel}
-                    </button>
+                <div class="d-flex align-items-center gap-1 flex-wrap justify-content-end">
+                    ${toggleBtn}
                     ${detailsBtn}
+                    ${adminBtns}
                     ${manageBtns}
                 </div>
             </div>
@@ -337,6 +377,9 @@
         if (!btn) return;
         const service = btn.dataset.service;
         const action = btn.dataset.action;
+        // Admin-only services are the ones that hurt when they stop: say how, and let them back out.
+        if (action === 'stop' && btn.dataset.adminOnly === '1' &&
+            !confirm(stopWarning(service, btn.dataset.label || service))) return;
         btn.disabled = true;
         btn.textContent = '…';
         jsonFetch('api/services.php', { method: 'POST', body: JSON.stringify({ service, action }) })
@@ -348,6 +391,21 @@
     });
 
     document.addEventListener('click', function (e) {
+        const lockBtn = e.target.closest('.toggle-admin-only-btn');
+        if (lockBtn) {
+            const service = lockBtn.dataset.service;
+            const lockIt = lockBtn.dataset.adminOnly !== '1';
+            // Locking only ever removes access, so it needs no question. Unlocking adds access, so it does.
+            if (!lockIt && !confirm(`Let regular users use "${lockBtn.dataset.label}"?\n\nAnyone who has been given access to it, or to all services, will be able to see it and control it.`)) return;
+            lockBtn.disabled = true;
+            jsonFetch('api/discover_services.php', {
+                method: 'POST',
+                body: JSON.stringify({ service, action: 'set_admin_only', admin_only: lockIt }),
+            }).then(() => loadServices())
+              .catch((err) => { alert('Could not change this: ' + err.message); loadServices(); });
+            return;
+        }
+
         const renameBtn = e.target.closest('.rename-service-btn');
         if (renameBtn) {
             const service = renameBtn.dataset.service;
@@ -390,6 +448,7 @@
     if (detailsModalEl) {
         const detailsModal = new bootstrap.Modal(detailsModalEl);
         let currentDetailsService = null;
+        let currentDetailsAdminOnly = false;
         let detailsRefreshTimer = null;
 
         function loadServiceDetails(service) {
@@ -413,8 +472,11 @@
                     document.getElementById('detailsMemory').textContent = d.memory_mb != null ? `${d.memory_mb} MB` : '—';
                     document.getElementById('detailsPid').textContent = d.main_pid != null ? d.main_pid : '—';
 
-                    document.getElementById('detailsStartBtn').classList.toggle('d-none', d.active);
-                    document.getElementById('detailsStopBtn').classList.toggle('d-none', !d.active);
+                    // Start/Stop/Restart only if this person may control this service.
+                    document.getElementById('detailsStartBtn').classList.toggle('d-none', d.active || !d.can_control);
+                    document.getElementById('detailsStopBtn').classList.toggle('d-none', !d.active || !d.can_control);
+                    document.getElementById('detailsRestartBtn').classList.toggle('d-none', !d.can_control);
+                    currentDetailsAdminOnly = !!d.admin_only;
 
                     const logsEl = document.getElementById('detailsLogs');
                     if (!d.logs_accessible) {
@@ -459,6 +521,8 @@
             document.getElementById(id).addEventListener('click', function () {
                 if (!currentDetailsService) return;
                 const action = this.dataset.action;
+                if (action === 'stop' && currentDetailsAdminOnly &&
+                    !confirm(stopWarning(currentDetailsService, document.getElementById('detailsModalLabel').textContent))) return;
                 this.disabled = true;
                 jsonFetch('api/services.php', {
                     method: 'POST',
@@ -471,6 +535,75 @@
                     .catch((err) => alert('Could not update service: ' + err.message))
                     .finally(() => { this.disabled = false; });
             });
+        });
+    }
+
+    // ---------------------------------------------------------------
+    // Services — who has access (read-only; people are edited from their own page)
+    // ---------------------------------------------------------------
+    const accessModalEl = document.getElementById('serviceAccessModal');
+    if (accessModalEl) {
+        const accessModal = new bootstrap.Modal(accessModalEl);
+        const accessBody = document.getElementById('serviceAccessBody');
+
+        function accessLine(text, className) {
+            const p = document.createElement('p');
+            p.className = className || 'mb-2';
+            p.textContent = text;
+            return p;
+        }
+
+        function accessGroup(title, people) {
+            const wrap = document.createElement('div');
+            wrap.className = 'mb-3';
+            const h = document.createElement('div');
+            h.className = 'text-secondary text-uppercase mb-1';
+            h.style.fontSize = '0.7rem';
+            h.textContent = title;
+            wrap.appendChild(h);
+            people.forEach((person) => {
+                const row = document.createElement('div');
+                row.className = 'd-flex justify-content-between align-items-center py-1 border-bottom';
+                const link = document.createElement('a');
+                link.href = 'user.php?id=' + encodeURIComponent(person.id);
+                link.textContent = person.username + (person.active ? '' : ' (disabled)');
+                row.appendChild(link);
+                if (person.level) {
+                    const badge = document.createElement('span');
+                    badge.className = 'badge ' + (person.level === 'control' ? 'bg-warning text-dark' : 'bg-secondary');
+                    badge.textContent = person.level === 'control' ? 'Control' : 'View';
+                    row.appendChild(badge);
+                }
+                wrap.appendChild(row);
+            });
+            return wrap;
+        }
+
+        function renderAccess(d) {
+            accessBody.replaceChildren();
+            accessBody.appendChild(accessLine('Administrators and the owner can always see and control every service.', 'mb-3 text-secondary'));
+            if (d.admin_only) {
+                accessBody.appendChild(accessLine('This service is admin-only, so regular users can\'t see or control it, whatever they\'ve been granted.', 'alert alert-warning py-2'));
+                return;
+            }
+            if (d.control_all.length) accessBody.appendChild(accessGroup('Can see and control every service', d.control_all));
+            if (d.view_all.length) accessBody.appendChild(accessGroup('Can see every service (not control)', d.view_all));
+            if (d.specific.length) accessBody.appendChild(accessGroup('Given this service on its own', d.specific));
+            if (!d.control_all.length && !d.view_all.length && !d.specific.length) {
+                accessBody.appendChild(accessLine('No regular users have access to this service yet.'));
+            }
+            accessBody.appendChild(accessLine('Change anyone\'s access from their own page (Users → their name).', 'text-secondary mb-0'));
+        }
+
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.service-access-btn');
+            if (!btn) return;
+            document.getElementById('serviceAccessTitle').textContent = 'Who can use ' + btn.dataset.label;
+            accessBody.replaceChildren(accessLine('Loading…', 'text-secondary'));
+            accessModal.show();
+            jsonFetch(`api/service_access.php?service=${encodeURIComponent(btn.dataset.service)}`)
+                .then(renderAccess)
+                .catch((err) => { accessBody.replaceChildren(accessLine(err.message, 'text-danger')); });
         });
     }
 

@@ -180,4 +180,5 @@ include __DIR__ . '/includes/header.php';
     </div>
 </div>
 
+<script>window.SERVICE_CAPS = <?= json_encode(['manage' => can('services_manage'), 'details' => can('view_service_details'), 'admin' => $me['is_admin']]) ?>;</script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

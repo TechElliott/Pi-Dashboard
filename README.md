@@ -5,49 +5,35 @@ monitoring, a launcher for your self-hosted apps, and start/stop control over
 system services — auto-discovered from `systemctl`, with a toggle to pick
 which ones you want manageable. Bootstrap 5, dark mode by default.
 
+It supports **multiple people**: an owner, administrators, and regular users
+whose access you control one permission at a time. Anyone who isn't signed in
+sees a simple home page with just the apps you've chosen to make public.
+
+## What it does
+
+- **System overview** — CPU, memory, disk and temperature, updated live.
+- **Apps launcher** — shortcuts to everything you host. Each app has its own
+  visibility: hidden, shared with chosen people, anyone signed in, or public.
+- **Services** — every systemd service on the machine, with a toggle to add it
+  to your managed list; start/stop, status details, and recent logs. Services
+  that would hurt if stopped (Apache, the database, SSH…) can be marked
+  **admin-only** and always ask before stopping.
+- **Power** — restart or shut down the Pi from the top bar, each behind a typed
+  confirmation.
+- **Apache status** and **PHP info** pages.
+- **Accounts** — an owner, administrators, and regular users with individual
+  permissions; a guest home page for everyone else.
+
 ## Requirements
 
-- Raspberry Pi OS (or any Debian-based Linux) running Apache or Nginx
+- Raspberry Pi OS (or any Debian-based Linux) running Apache. Nginx is untested:
+  the Apache status page and the `.htaccess` protections are Apache-specific.
 - PHP 8.1+ with the `pdo_mysql` extension (`sudo apt install php-mysql`)
-- MySQL or MariaDB running and reachable (can be on the same Pi)
+- MariaDB or MySQL running and reachable (can be on the same Pi).
+  Developed and tested on MariaDB 10.11.
 - `sudo` available for the web server user (setup below)
 
-## 1. Configure the database connection
-
-Connection settings live at the top of `config.php` and can be overridden
-with environment variables (`DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`) or
-edited directly. By default it connects to a database named `dashboard`,
-kept separate from any other databases you have (e.g. for other projects):
-
-```php
-define("DB_HOST", "localhost");
-define("DB_USER", "root");
-define("DB_PASS", "your_password");
-define("DB_NAME", "dashboard");
-```
-
-Create the database first — in phpMyAdmin, or from the `mysql` CLI:
-
-```sql
-CREATE DATABASE dashboard;
-```
-
-The dashboard creates its own `users` and `apps` tables inside it
-automatically the first time it runs.
-
-**Using a dedicated MySQL user instead of root (recommended):** root works
-but is more access than this app needs. To scope it down, run this in
-phpMyAdmin's SQL tab or the `mysql` CLI:
-
-```sql
-CREATE USER 'dashboard'@'localhost' IDENTIFIED BY 'a-strong-password-here';
-GRANT ALL PRIVILEGES ON dashboard.* TO 'dashboard'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-Then set `DB_USER`/`DB_PASS` to match.
-
-## 2. Install the files
+## 1. Install the files
 
 Copy the *contents* of this folder directly into your web root (not the
 folder itself — that would put it at `/dashboard`):
@@ -64,24 +50,98 @@ serves this dashboard's `index.php` instead.
 The `assets/img/apps/` folder needs to be writable by the web server user
 (this happens automatically with the `chown` above).
 
-## 3. Log in
+**Let Apache read the `.htaccess` files.** The folder contains three small
+`.htaccess` files (the project root, `includes/` and `bin/`). They stop the
+web server from handing out your private files — `config.local.php`, the
+internal PHP code and the command-line tools. They only take effect if Apache
+allows overrides for this folder (`AllowOverride All` in your site's
+`<Directory>` block). If overrides are disabled the dashboard still works, but
+those protections aren't applied. After installing, check that
+`http://<your-pi-ip>/includes/auth.php` and
+`http://<your-pi-ip>/config.local.php` do **not** show you any code (a
+"Forbidden" page is what you want).
 
-Visit `http://<your-pi-ip>/` and sign in with:
+## 2. Create the database and connect to it
 
-- **Username:** `admin`
-- **Password:** `changeme`
+Create the database — in phpMyAdmin, or from the `mysql` CLI:
 
-Change this password immediately from the account menu (top right → *Change
-password*) — it's a real login gate, but the default credentials are public
-in this README.
+```sql
+CREATE DATABASE dashboard;
+```
+
+**Use a dedicated MySQL user instead of root (recommended):** root works but
+is more access than this app needs.
+
+```sql
+CREATE USER 'dashboard'@'localhost' IDENTIFIED BY 'a-strong-password-here';
+GRANT ALL PRIVILEGES ON dashboard.* TO 'dashboard'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Then tell the dashboard how to connect. Your database password goes in a file
+that is **never committed to git**:
+
+```bash
+cd /var/www/html
+sudo cp config.local.php.sample config.local.php
+sudo nano config.local.php          # fill in DB_USER, DB_PASS (and DB_HOST / DB_NAME if different)
+sudo chown root:www-data config.local.php
+sudo chmod 640 config.local.php
+```
+
+(You can set `DB_HOST`, `DB_USER`, `DB_PASS` and `DB_NAME` as environment
+variables instead; `config.local.php` wins if both are present.)
+
+You don't create any tables yourself — the dashboard creates and upgrades its
+own tables the first time it runs.
+
+## 3. First sign-in: create the owner account
+
+Visit `http://<your-pi-ip>/`. On a fresh install you'll be taken to a setup
+page that asks you to choose a username and password. That account becomes the
+**owner**: permanent, with full control, including over administrators. There
+is no default username or password.
+
+- Passwords need at least 10 characters (72 at most), can't be the username, and
+  can't be on a short list of very common passwords.
+- **Whoever opens the setup page first becomes the owner**, so do this right
+  after installing, before anyone else on your network finds the page.
+
+## Upgrading from an older version
+
+Older versions had a single `admin` account and kept the database password in
+`config.php`. To upgrade:
+
+1. **Back up** your files and the database
+   (`mysqldump -u root -p dashboard > dashboard-backup.sql`).
+2. Copy the new files over the old ones, then create `config.local.php` as in
+   step 2 (the new `config.php` no longer contains a password).
+3. Run the upgrade from the command line **before** opening the site in a
+   browser, as the web server user so it can read the config:
+   ```bash
+   cd /var/www/html
+   sudo -u www-data php bin/migrate.php --status     # what's applied / pending
+   sudo -u www-data php bin/migrate.php --dry-run    # shows what it would do, changes nothing
+   sudo -u www-data php bin/migrate.php              # does it
+   ```
+4. Your existing `admin` account becomes the **owner**. If its password is
+   still the old default it must be changed at next sign-in. All of your
+   existing apps become **hidden** (visible to administrators only) until you
+   choose who can see them. If your owner account has a different name, use
+   `--owner=THEIRNAME`.
+
+The upgrade is safe to re-run, and the dashboard also runs any pending upgrade
+by itself on the first page load after an update. To turn that off and
+require the command above, set the environment variable
+`DASHBOARD_AUTO_MIGRATE=0`. There is no automatic undo: if something goes
+wrong, restore your backup.
 
 ## 4. Allow the web server to control services (required for the Services page)
 
-Services are now discovered live from `systemctl` and managed entirely from
-the UI — you don't edit a whitelist in code anymore. To make that work
-without having to touch `sudoers` every time you toggle a new service on,
-the dashboard calls a small restricted wrapper script instead of `systemctl`
-directly.
+Services are discovered live from `systemctl` and managed entirely from the
+UI — you don't edit a whitelist in code. To make that work without having to
+touch `sudoers` every time you toggle a new service on, the dashboard calls a
+small restricted wrapper script instead of `systemctl` directly.
 
 **Install the wrapper script:**
 
@@ -103,28 +163,29 @@ Add this single line:
 www-data ALL=(root) NOPASSWD: /usr/local/bin/dashboard-service-ctl.sh
 ```
 
-Save and exit (visudo validates the syntax for you). That's it — this is a
-one-time setup. From now on, whichever services you toggle "on" in the
-Discover Services panel become controllable immediately, with no further
-sudoers edits.
+Save and exit (visudo validates the syntax for you). That's a one-time setup.
+From now on, whichever services you toggle "on" in the Discover Services panel
+become controllable immediately, with no further sudoers edits.
 
 **Why this is safe:** the wrapper script only accepts `start`, `stop`, or
-`restart` as the first argument and a well-formed `*.service` unit name as
-the second — anything else is rejected before `systemctl` is ever called
-(see the script's source for the exact check). Separately, the PHP app
-itself only ever sends a service through this path if it has a row in the
-`service_settings` table, which only exists because you explicitly toggled
-it on in the UI. Nothing is controllable by default.
+`restart` as the first argument and a well-formed `*.service` unit name as the
+second — anything else is rejected before `systemctl` is ever called (see the
+script's source for the exact check). Separately, the PHP app itself only ever
+sends a service through this path if it has a row in the `service_settings`
+table, which only exists because someone explicitly toggled it on in the UI,
+and only if the signed-in person has access to that particular service.
+Nothing is controllable by default.
 
 If you're running Nginx instead of Apache, the web server user is often
 `www-data` too, but double check with `ps aux | grep nginx`.
 
-## 5. Enable restart / shutdown (optional, for the Power Controls card)
+## 5. Enable restart / shutdown (optional, for the power buttons)
 
-The Services page also has buttons to restart or shut down the whole Pi,
-each requiring you to type a confirmation phrase before anything happens.
-This uses the same restricted-wrapper pattern as service control, via a
-separate script scoped to only `reboot` and `poweroff`:
+The top bar has buttons to restart or shut down the whole Pi, each requiring
+you to type a confirmation phrase before anything happens. (They only appear
+for people who've been given those permissions.) This uses the same
+restricted-wrapper pattern as service control, via a separate script scoped to
+only `reboot` and `poweroff`:
 
 ```bash
 sudo cp dashboard-power-ctl.sh /usr/local/bin/dashboard-power-ctl.sh
@@ -154,10 +215,10 @@ default.
 sudo a2enmod status
 ```
 
-**Edit its config** at `/etc/apache2/mods-enabled/status.conf` — it's
-created automatically by `a2enmod` with a safe default (restricted to
-localhost), but add `ExtendedStatus On` if it's not already there, since
-that's what turns on the detailed request-rate/throughput numbers:
+**Edit its config** at `/etc/apache2/mods-enabled/status.conf` — it's created
+automatically by `a2enmod` with a safe default (restricted to localhost), but
+add `ExtendedStatus On` if it's not already there, since that's what turns on
+the detailed request-rate/throughput numbers:
 
 ```apache
 <IfModule mod_status.c>
@@ -169,9 +230,9 @@ that's what turns on the detailed request-rate/throughput numbers:
 </IfModule>
 ```
 
-`Require local` is important — it keeps `/server-status` reachable only
-from the Pi itself (which is all the dashboard needs, since it fetches it
-from `127.0.0.1`), not from the network at large.
+`Require local` is important — it keeps `/server-status` reachable only from
+the Pi itself (which is all the dashboard needs, since it fetches it from
+`127.0.0.1`), not from the network at large.
 
 **Restart Apache:**
 
@@ -179,125 +240,265 @@ from `127.0.0.1`), not from the network at large.
 sudo systemctl restart apache2
 ```
 
-Then visit the *Apache* page in the dashboard — if you see a warning
-banner instead of live numbers, double-check the module is actually
-enabled with `apache2ctl -M | grep status`.
+Then visit the *Apache* page in the dashboard — if you see a warning banner
+instead of live numbers, double-check the module is actually enabled with
+`apache2ctl -M | grep status`.
 
 ## 7. Enable log access for service details (optional, for the "Details" button)
 
-Clicking "Details" on a managed service shows its status, uptime, memory
-use, and recent log lines — pulled via `systemctl show` (works out of the
-box, no extra setup) and `journalctl` (needs one small permission grant,
-since the systemd journal is normally only readable by `root` and members
-of the `systemd-journal` group).
+Clicking "Details" on a managed service shows its status, uptime, memory use,
+and recent log lines — pulled via `systemctl show` (works out of the box, no
+extra setup) and `journalctl` (needs one small permission grant, since the
+systemd journal is normally only readable by `root` and members of the
+`systemd-journal` group).
 
 ```bash
 sudo usermod -aG systemd-journal www-data
 sudo systemctl restart apache2
 ```
 
-Without this, everything else on the Details panel still works — you'll
-just see a message saying logs aren't accessible instead of recent log
-lines.
+Without this, everything else on the Details panel still works — you'll just
+see a message saying logs aren't accessible instead of recent log lines.
+Remember that log lines can contain sensitive details, which is why seeing a
+service's details is its own permission.
 
 ## 8. Reading CPU temperature
 
 Temperature reads from `/sys/class/thermal/thermal_zone0/temp`, which is
-present on virtually all Raspberry Pi OS installs with no extra setup. If
-that path doesn't exist on your system, the dashboard falls back to
+present on virtually all Raspberry Pi OS installs with no extra setup. If that
+path doesn't exist on your system, the dashboard falls back to
 `vcgencmd measure_temp`.
 
-## 9. Managing services and apps
+## 9. Accounts, roles and permissions
 
-- **Services:** go to the *Services* page. The "Discover Services" panel
-  lists every systemd service on the machine (search to filter), each with
-  a toggle switch — flip one on to add it to your managed list up top,
-  where you can start/stop it, rename its display label (pencil icon), or
-  remove it from the dashboard again (✕ icon, doesn't stop the service,
-  just unmanages it).
-- **Apps:** add these from the *Apps* page in the UI — no file editing
-  needed. Each app is a name, URL, Bootstrap Icon, and accent color, stored
-  in the `apps` table in your MySQL database.
+### Roles
+
+| Role | How many | What they can do |
+|---|---|---|
+| **Owner** | exactly one, permanent | Everything, including managing administrators. Can't be demoted, disabled or deleted. |
+| **Admin** | any number | Everything except managing other administrators. Can create and manage regular users. |
+| **User** | any number | Only what an admin has switched on for them. A new user starts with **no access at all**. |
+
+**Guests** (not signed in) can see only the apps marked *Public*, on the home
+page, and nothing else.
+
+### Managing people
+
+Admins and the owner get a **Users** page. **New user** creates an account with
+a randomly generated temporary password, shown once (or you can type one); the
+person must choose their own at first sign-in. Each person's page lets you:
+
+- choose their **permissions**, with one-click presets (Viewer, Operator, App
+  manager) and a live "what can this person do" summary;
+- give them access to **individual services** (None / View / Control) and share
+  **specific apps** with them;
+- **disable** the account, **reset their password**, **sign them out
+  everywhere**, or **delete** them (you type their username to confirm).
+  The owner can also promote a user to admin and back.
+
+Changes apply on that person's next request — they don't need to sign in again.
+If two admins edit the same person at once, the second save is refused with a
+"reload and try again" message rather than silently overwriting the first.
+
+### Permissions
+
+| Permission | Risk | Lets them |
+|---|---|---|
+| View system overview | low | See CPU, memory, disk and temperature |
+| View all services | low | See every service that isn't admin-only |
+| View service details | medium | Read a service's PID, uptime, memory and recent log lines |
+| View Apache status | low | Open the Apache status page |
+| View PHP info | medium | Open the PHP info page (shows file paths and settings) |
+| Control all services | high | See, start, stop and restart every service that isn't admin-only |
+| Manage service list | high | Choose which services appear in the dashboard, and rename them |
+| Add apps | low | Create app tiles (they start hidden) |
+| Edit apps | medium | Edit and reorder apps they can see |
+| Delete apps | medium | Delete apps they can see |
+| Set app visibility | medium | Choose who can see an app |
+| Restart the server | high | Reboot the Pi |
+| Shut down the server | high | Power the Pi off (it can't be turned back on remotely) |
+
+Granting any **high**-risk permission asks you to confirm first. Managing
+users, changing permissions and the admin-only lock are **never** delegable —
+only admins and the owner can do those.
+
+### App visibility
+
+Each app has one of four settings: **hidden** (administrators, and whoever
+created it), **specific people**, **anyone signed in**, or **public**
+(everyone, including people who aren't signed in). New apps start hidden. This
+only controls who sees the tile: Jellyfin, Nextcloud and the rest are still
+protected by their own logins, and a public tile shows its name and address to
+anyone who can reach the dashboard.
+
+### Service access
+
+Alongside the "View all" / "Control all" permissions, you can give someone
+access to individual services. A service marked **admin-only** (the lock on its
+row in the Services page) can't be seen or controlled by regular users at all,
+whatever they've been given. Stopping an admin-only service asks for
+confirmation and says what will break, for example that stopping Apache takes
+the dashboard itself offline. When you first upgrade, Apache, the database,
+SSH, Tailscale, ttyd and Pi-hole are locked for you. A service added by a
+non-admin starts locked until an admin opens it up.
+
+### Signing in safely
+
+- Passwords are stored hashed (bcrypt), never in plain text.
+- Repeated wrong guesses lock the sign-in for a while: 5 failures for the same
+  username from the same address, or 20 from one address or against one
+  username, then 15 minutes. These limits and the idle timeout live in the
+  `settings` table (`max_failed_logins`, `lockout_minutes`,
+  `session_idle_minutes`, default 120, minimum 5). There's no screen for them
+  yet; edit them in phpMyAdmin. (`site_name` and `maintenance_mode` are stored
+  there too but aren't used yet.)
+- Background updates in an open tab don't count as activity, so an idle session
+  really does expire. Note that Debian's PHP also clears idle sessions after
+  about 24 minutes by default; raise `session.gc_maxlifetime` in `php.ini` if
+  you want longer.
+- Disabling an account, changing someone's permissions, or resetting a password
+  takes effect immediately, even for people who are already signed in.
+
+### If you're locked out
+
+The owner can reset any admin's or user's password from the Users page, and
+admins can reset regular users'. If the **owner** password is lost, use the recovery tool on the Pi itself (it only runs from the
+command line, never over the web):
+
+```bash
+cd /var/www/html
+sudo -u www-data php bin/reset-password.php USERNAME
+```
+
+It asks for a new password, signs that account out everywhere, clears any
+sign-in lockout, re-enables the account if it was disabled, and requires a
+password change at next sign-in.
+
+### Activity log
+
+Notable events — sign-ins and failures, power actions, service starts and
+stops, refused attempts, changes to users, permissions, apps and the
+admin-only lock — are recorded in the `audit_log` table. There's no page for it
+in the dashboard; read it in phpMyAdmin or with:
+
+```sql
+SELECT created_at, username, action, target, ip
+  FROM audit_log ORDER BY id DESC LIMIT 50;
+```
+
+Passwords, including temporary ones, are never logged.
+
+## 10. Managing services and apps
+
+- **Services:** go to the *Services* page. The "Discover Services" panel lists
+  every systemd service on the machine (search to filter), each with a toggle
+  switch — flip one on to add it to your managed list up top. On each row you
+  can start/stop it, open its details, rename it (pencil), remove it from the
+  dashboard (✕, doesn't stop the service, just unmanages it), and — as an
+  admin — lock it (padlock) or see who has access (people icon). You only see
+  the buttons you're allowed to use.
+- **Apps:** add these from the *Apps* page — no file editing needed. Each app
+  is a name, a web address (http or https), a Bootstrap Icon, an accent color,
+  and who can see it. The label on each tile shows its visibility.
+
+## Troubleshooting
+
+- **HTTP 500 error:** look at the last lines of Apache's error log —
+  `sudo tail -n 30 /var/log/apache2/error.log` — they name the exact cause.
+  Common ones: `config.local.php` is missing or unreadable by `www-data`
+  (check step 2); a `.htaccess` directive Apache doesn't allow in your setup
+  (try temporarily renaming the `.htaccess` files to see if the error goes
+  away, then fix `AllowOverride`); or a file copied with the wrong owner or
+  permissions (`sudo chown -R www-data:www-data /var/www/html`).
+- **"Could not connect to the database":** wrong user, password or database
+  name in `config.local.php`.
+- **"The database needs upgrading":** you've set `DASHBOARD_AUTO_MIGRATE=0`;
+  run `sudo -u www-data php bin/migrate.php`.
+- **"Database upgrade failed":** the server error log has the reason. Fix it
+  and run `php bin/migrate.php` again — it's safe to re-run.
+- **Can't sign in:** wait out the lockout, or reset the password (see
+  *If you're locked out*).
+- **Start/stop gives an error:** the sudoers rule and wrapper from step 4
+  aren't installed, or `www-data` can't run them.
 
 ## Project structure
 
 ```
-dashboard/
-│
-├── index.php                  Dashboard home: stat cards, service and app previews        S2
-├── apps.php                   App launcher page (add / edit / reorder / delete)           S2
-├── services.php               Managed services + Discover panel                           S2
-├── apache-status.php          Live Apache mod_status view                                 S2
-├── phpinfo.php                Dark-themed phpinfo() page                                  S2
-├── account.php                Change password (also the forced-change page)               S2
-├── login.php                  Sign in (lockout, CSRF, safe redirects)                     S2
-├── logout.php                 Sign out                                                    S2
-├── setup.php                  First-run page: creates the owner account                   S2  NEW
-│
-├── config.php                 Bootstrap: credentials, session, DB, loads auth/access      S1+S2
-├── config.local.php           YOUR DB credentials. Not in git, you create it              S2  (you make this)
-├── config.local.php.sample    Template for config.local.php                               S2  NEW
-│
-├── .htaccess                  Blocks web access to config.local.php and *.sample          S2
-├── .gitignore                 Keeps config.local.php and *.sql out of git                 S2  NEW
-├── README.md                  Install guide (out of date, see "Known stale docs")
-│
-├── dashboard-service-ctl.sh   Restricted sudo wrapper: start/stop/restart a service
-├── dashboard-power-ctl.sh     Restricted sudo wrapper: reboot / shutdown
-│
-├── api/                       JSON endpoints used by the pages
-│   ├── apps.php               GET (guests too) / POST / PUT / DELETE app tiles            S2
-│   ├── services.php           GET managed services / POST start-stop-restart              S2
-│   ├── service_details.php    GET one service's status, uptime, memory, logs             S2
-│   ├── discover_services.php  GET every systemd service / POST manage-unmanage-rename     S2
-│   ├── power.php              POST reboot / shutdown (typed confirmation)                 S2
-│   ├── stats.php              GET live CPU, memory, disk, temperature                     S2
-│   ├── apache_status.php      GET Apache mod_status data                                  S2
-│   └── ping.php               GET "am I still connected and signed in"                    S2
-│
-├── includes/                  Server-side code, never requested directly from a browser
-│   ├── auth.php               Roles, permission list, can(), guards, CSRF, audit, throttle  S2  NEW
-│   ├── access.php             Which apps / services a person may see or control          S2  NEW
-│   ├── migrations.php         Versioned database upgrades                                S1  NEW
-│   ├── header.php             Shared top of page + nav (shown per permission)            S2
-│   ├── footer.php             Shared bottom of page + modals + JS                        S2
-│   └── .htaccess              Denies all direct web access to this folder                S2  NEW
-│
-├── bin/                       Command-line tools. Refuse to run over the web
-│   ├── migrate.php            Database upgrade tool (--status, --dry-run, --owner)       S1  NEW
-│   ├── reset-password.php     Password recovery for any account                          S2  NEW
-│   └── .htaccess              Denies all direct web access to this folder                S1  NEW
-│
-└── assets/                    Files the browser loads directly
-    ├── css/custom.css         Dark theme on top of Bootstrap
-    ├── js/dashboard.js        Polling, service toggles, app management                   S2
-    └── img/
-        ├── favicon.ico
-        └── apps/              Reserved for custom app icons (created automatically if missing)
+rpi-dashboard/
+├── index.php                    Dashboard home (signed in) / guest home page
+├── apps.php                     Apps launcher: add, edit, reorder, visibility
+├── services.php                 Managed services + discovery panel
+├── users.php                    User list (admins and owner)
+├── user.php                     Create / edit one user and their permissions
+├── apache-status.php            Live Apache mod_status view
+├── phpinfo.php                  Dark-themed phpinfo() page
+├── account.php                  Change your own password
+├── login.php / logout.php       Sign in / out
+├── setup.php                    First-run page that creates the owner account
+├── config.php                   Bootstrap: credentials, session, database, systemd helpers
+├── config.local.php.sample      Template for your private config.local.php
+├── dashboard-service-ctl.sh     Restricted sudo wrapper for service control
+├── dashboard-power-ctl.sh       Restricted sudo wrapper for reboot/shutdown
+├── api/
+│   ├── stats.php                GET  live system stats
+│   ├── services.php             GET  services you can see; POST start/stop/restart
+│   ├── service_details.php      GET  one service's status/uptime/memory/logs
+│   ├── service_access.php       GET  who has access to one service (admins)
+│   ├── discover_services.php    GET  every systemd service; POST manage/unmanage/rename/lock
+│   ├── power.php                POST reboot/shutdown (typed confirmation)
+│   ├── apps.php                 GET (guests too) / POST / PUT / DELETE app tiles
+│   ├── users.php                POST all user-management actions (admins)
+│   ├── apache_status.php        GET  live Apache mod_status data
+│   └── ping.php                 GET  "still connected and signed in?"
+├── includes/
+│   ├── header.php / footer.php  Shared layout
+│   ├── auth.php                 Roles, permissions, guards, CSRF, audit log, sign-in throttling
+│   ├── access.php               Which apps and services a person may see or control
+│   ├── users.php                Who may manage whom, temporary passwords
+│   └── migrations.php           Versioned database upgrades
+├── bin/                         Command-line tools (they refuse to run over the web)
+│   ├── migrate.php              Database upgrade tool
+│   └── reset-password.php       Password recovery
+└── assets/
+    ├── css/custom.css           Dark theme on top of Bootstrap
+    ├── js/dashboard.js          Polling, services, apps
+    ├── js/users.js              The user/permission editor
+    └── img/                     favicon.ico, apps/ (reserved for custom icons)
 ```
 
-The `users`, `apps`, and `service_settings` tables live in your MySQL/MariaDB
-`dashboard` database (configured in `config.php`) — created automatically on
-first run.
+The database tables are created and upgraded automatically: `users`, `apps`,
+`service_settings`, `settings`, `user_permissions`, `app_user_access`,
+`user_service_access`, `audit_log`, `login_attempts` and `schema_migrations`.
 
 ## Security notes
 
-- This dashboard can start/stop services and is protected by a login only —
-  don't expose it directly to the internet. If you need remote access, put
-  it behind a VPN (e.g. WireGuard) rather than port-forwarding.
-- All service actions require the service to have been explicitly toggled
-  "on" in the Discover Services panel (a row in `service_settings`) — the
-  API rejects anything else before it ever runs a shell command, and the
-  wrapper script independently re-validates the action and unit name too.
+- This dashboard can start/stop services and restart the machine. It is meant
+  for your own network — don't expose it directly to the internet. If you need
+  remote access, put it behind a VPN (e.g. WireGuard or Tailscale) rather than
+  port-forwarding. Over plain HTTP, passwords travel unencrypted, so use HTTPS
+  if you can't trust everything on your network.
+- **Hiding a tile doesn't protect the app behind it.** Other services you run
+  (a web terminal such as ttyd, Pi-hole, Jellyfin…) listen on their own ports
+  and are protected only by their own logins. Anyone on your network who knows
+  the address can reach them, whatever this dashboard shows. If one of them
+  matters (especially anything that gives a shell), give it its own password.
+- All service actions require the service to be in the managed list, and the
+  signed-in person to have access to that specific service — the API rejects
+  anything else before it ever runs a shell command, and the wrapper script
+  independently re-validates the action and unit name too.
 - Restart/shutdown require typing an exact confirmation phrase, checked
-  server-side (not just in the browser) before the wrapper script runs —
-  a stray click can't reboot or power off the Pi.
-- Every state-changing request (service toggle, app add/edit/delete,
-  password change) requires a CSRF token tied to the logged-in session.
-- **`config.php` contains your database password in plain text.** Treat it
-  like any other secrets file — don't commit it to a public repo, and set
-  its permissions so only the web server user can read it
-  (`sudo chmod 640 config.php && sudo chown www-data:www-data config.php`).
-  For extra safety, set `DB_PASS` via an environment variable instead of
-  hardcoding it, and consider using the dedicated `dashboard` MySQL user
-  from step 1 rather than root.
+  server-side (not just in the browser) before the wrapper script runs — a
+  stray click can't reboot or power off the Pi.
+- Every state-changing request requires a CSRF token tied to the signed-in
+  session. Access is checked on the server for every request: hiding a button
+  in the page is never the only protection.
+- App links must start with `http://` or `https://`; anything else (such as
+  `javascript:`) is rejected.
+- **`config.local.php` holds your database password in plain text.** It's
+  listed in `.gitignore` so it won't be committed, and the root `.htaccess`
+  blocks it from being served. Keep it readable only by the web server
+  (`chown root:www-data`, `chmod 640`). If an older version of this project
+  ever had a real password in `config.php` and that was committed to git, the
+  password is still in the repository's history: change it.
+- Database dumps (`*.sql`) contain password hashes, so they're git-ignored too.
+  Keep backups private.

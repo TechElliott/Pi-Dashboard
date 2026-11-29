@@ -40,7 +40,8 @@ if (!is_valid_unit_name($service)) {
     json_error(400, 'Invalid service name.');
 }
 // Same rule as the services list: if you can't see it, you can't read its details or logs.
-if (!service_access($db, $user, $service)) {
+$access = service_access($db, $user, $service);
+if (!$access) {
     if ($user['is_admin']) {
         json_error(400, 'That service is not in your managed list.');
     }
@@ -104,4 +105,7 @@ echo json_encode([
     'uptime_human'    => $uptimeHuman,
     'logs'            => $logs,
     'logs_accessible' => $logsAccessible,
+    'can_control'     => (bool) $access['can_control'],
+    // Admins only (nobody else is ever shown an admin-only service).
+    'admin_only'      => $user['is_admin'] && (bool) (int) $access['admin_only'],
 ]);

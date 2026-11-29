@@ -26,6 +26,13 @@ $navUsers = $u && $u['is_admin'];
                 <span class="fw-semibold">Pi Dashboard</span>
             </a>
             <?php if (!$u): ?>
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link <?= ($active ?? '') === 'dashboard' ? 'active' : '' ?>" href="index.php">
+                            <i class="bi bi-speedometer2 me-1"></i>Dashboard
+                        </a>
+                    </li>
+                </ul>
                 <?php if (($active ?? '') !== 'login'): ?>
                 <a class="btn btn-sm btn-primary" href="login.php">
                     <i class="bi bi-box-arrow-in-right me-1"></i>Sign in

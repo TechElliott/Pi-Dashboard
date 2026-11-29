@@ -71,7 +71,7 @@ function permission_registry(): array {
         'view_service_details' => ['group' => 'Monitoring', 'risk' => 'medium',   'label' => 'View service details',   'desc' => 'PID, memory, uptime and recent log lines for services they can see.'],
         'view_apache'          => ['group' => 'Monitoring', 'risk' => 'low',      'label' => 'View Apache status',     'desc' => 'The Apache status page.'],
         'view_phpinfo'         => ['group' => 'Monitoring', 'risk' => 'medium',   'label' => 'View PHP info',          'desc' => 'Full PHP configuration: file paths, modules and settings.'],
-        'services_control'     => ['group' => 'Services',   'risk' => 'high',     'label' => 'Control all services',   'desc' => 'Start, stop and restart any non-admin-only service. Per-service access can be granted instead.'],
+        'services_control'     => ['group' => 'Services',   'risk' => 'high',     'label' => 'Control all services',   'desc' => 'See, start, stop and restart any service that isn\'t admin-only. Per-service access can be granted instead.'],
         'services_manage'      => ['group' => 'Services',   'risk' => 'high',     'label' => 'Manage service list',    'desc' => 'Choose which system services appear in the dashboard, and rename them.'],
         'apps_add'             => ['group' => 'Apps',       'risk' => 'low',      'label' => 'Add apps',               'desc' => 'Create app tiles. They start Hidden and only the creator and admins can see them.'],
         'apps_edit'            => ['group' => 'Apps',       'risk' => 'medium',   'label' => 'Edit apps',              'desc' => 'Change and reorder app tiles they can see.'],
@@ -79,7 +79,6 @@ function permission_registry(): array {
         'apps_set_visibility'  => ['group' => 'Apps',       'risk' => 'medium',   'label' => 'Set app visibility',     'desc' => 'Decide who can see an app: everyone, signed-in users, specific users or admins only.'],
         'power_reboot'         => ['group' => 'Power',      'risk' => 'high',     'label' => 'Restart the server',     'desc' => 'Reboot the Pi.'],
         'power_shutdown'       => ['group' => 'Power',      'risk' => 'high',     'label' => 'Shut down the server',   'desc' => 'Power the Pi off. It cannot be turned back on remotely.'],
-        'view_audit'           => ['group' => 'Admin',      'risk' => 'low',      'label' => 'View audit log',         'desc' => 'See who did what and when.'],
     ];
 }
 

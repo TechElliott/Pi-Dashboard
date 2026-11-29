@@ -357,7 +357,6 @@
         apps_set_visibility:  ['Choose who can see an app', 'Change who can see an app'],
         power_reboot:         ['Restart the server', 'Restart the server'],
         power_shutdown:       ['Shut the server down (it can\'t be turned back on remotely)', 'Shut the server down'],
-        view_audit:           ['Read the audit log', 'Read the audit log'],
     };
 
     function line(icon, iconClass, text) {

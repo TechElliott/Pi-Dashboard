@@ -19,11 +19,16 @@ if ($method === 'GET') {
     $result = [];
     foreach (visible_services($db, $user) as $row) {
         $status = service_status($row['service']);
-        $result[] = [
+        $item = [
             'service'     => $row['service'],
             'label'       => $row['label'],
             'can_control' => $row['can_control'],
         ] + $status;
+        if ($user['is_admin']) {
+            // Only admins are ever shown admin-only services, so only they get the flag.
+            $item['admin_only'] = (bool) (int) $row['admin_only'];
+        }
+        $result[] = $item;
     }
     echo json_encode(['services' => $result]);
     exit;

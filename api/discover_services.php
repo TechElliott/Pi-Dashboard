@@ -107,6 +107,35 @@ if ($method === 'POST') {
         }
     }
 
+    // Locking or unlocking a service is for admins and the owner only. If anyone with "manage services"
+    // could do it, they could unlock critical services for themselves.
+    if ($action === 'set_admin_only') {
+        if (!$user['is_admin']) {
+            audit('service_manage_denied', $service, ['action' => $action]);
+            forbidden();
+        }
+        if (!array_key_exists('admin_only', $input)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Missing "admin_only".']);
+            exit;
+        }
+        $lockIt = (bool) $input['admin_only'];
+        $row = $db->prepare('SELECT admin_only FROM service_settings WHERE service = ?');
+        $row->execute([$service]);
+        $current = $row->fetchColumn();
+        if ($current === false) {
+            http_response_code(404);
+            echo json_encode(['error' => 'That service is not in your managed list.']);
+            exit;
+        }
+        if ((bool) (int) $current !== $lockIt) {
+            $db->prepare('UPDATE service_settings SET admin_only = ? WHERE service = ?')->execute([$lockIt ? 1 : 0, $service]);
+            audit($lockIt ? 'service_locked' : 'service_unlocked', $service);
+        }
+        echo json_encode(['success' => true, 'admin_only' => $lockIt]);
+        exit;
+    }
+
     if ($action === 'manage') {
         $label = trim($input['label'] ?? '') ?: prettify_label($service, '');
         $maxOrder = (int) $db->query('SELECT COALESCE(MAX(sort_order), -1) FROM service_settings')->fetchColumn();

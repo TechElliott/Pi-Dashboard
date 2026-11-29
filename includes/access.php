@@ -78,7 +78,7 @@ function get_visible_app(PDO $db, ?array $user, int $id): ?array {
  *
  *   admin / owner  all, including admin-only
  *   user           never admin-only ones. Otherwise: everything if they hold
- *                  view_services, or just the ones they were given a row for.
+ *                  view_services or services_control, or just the ones they were given a row for.
  *                  Controlling needs services_control (all) or can_control on
  *                  their row, and they must be able to see it first.
  */
@@ -101,8 +101,9 @@ function visible_services(PDO $db, array $user): array {
     );
     $stmt->execute([$user['id']]);
 
-    $seeAll = user_can($user, 'view_services');
     $controlAll = user_can($user, 'services_control');
+    // Control includes sight: a permission to restart every service that left them unable to see any would do nothing.
+    $seeAll = user_can($user, 'view_services') || $controlAll;
     $out = [];
     foreach ($stmt->fetchAll() as $r) {
         if (!$seeAll && !(int) $r['has_row']) {
@@ -130,7 +131,7 @@ function service_access(PDO $db, array $user, string $service): ?array {
 
 /** Is there any reason to show this person a services section at all? */
 function can_view_any_service(PDO $db, array $user): bool {
-    if ($user['is_admin'] || user_can($user, 'view_services')) {
+    if ($user['is_admin'] || user_can($user, 'view_services') || user_can($user, 'services_control')) {
         return true;
     }
     $stmt = $db->prepare(
