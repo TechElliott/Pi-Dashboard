@@ -14,9 +14,7 @@ function validate_url(string $url): bool {
     if (!filter_var($test, FILTER_VALIDATE_URL)) {
         return false;
     }
-    // Only web links. PHP's URL check also accepts things like javascript: addresses, which would
-    // run script when someone clicks the tile. Now that other people can create apps and make them
-    // visible to everyone, the link has to be a plain http(s) one.
+    // Web links only: PHP's URL check also accepts javascript: addresses, which run script when the tile is clicked.
     return in_array(strtolower((string) parse_url($test, PHP_URL_SCHEME)), ['http', 'https'], true);
 }
 

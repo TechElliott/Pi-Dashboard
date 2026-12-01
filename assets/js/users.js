@@ -1,6 +1,4 @@
-/* users.js — user.php (create + edit). Talks to api/users.php.
- * All dynamic text goes in via textContent, never innerHTML, so usernames,
- * service labels and app names can't inject markup. */
+// All dynamic text goes in via textContent, never innerHTML, so usernames, service labels and app names can't inject markup.
 (function () {
     'use strict';
 
@@ -9,8 +7,6 @@
 
     const API = 'api/users.php';
     const $ = (id) => document.getElementById(id);
-
-    // ---------------------------------------------------------------- helpers
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -153,7 +149,7 @@
         if (dirty) { e.preventDefault(); e.returnValue = ''; }
     });
 
-    // ======================================================================= CREATE
+    // Create page
     if (P.mode === 'create') {
         const form = $('createForm');
         const own = $('ownPassword');
@@ -201,13 +197,13 @@
         return;
     }
 
-    // ========================================================================= EDIT
+    // Edit page
     try {
         const msg = sessionStorage.getItem('userFlash');
         if (msg) { sessionStorage.removeItem('userFlash'); showAlert('success', msg); }
     } catch (e) { /* ignore */ }
 
-    // ---- account actions (available whenever the page shows the buttons)
+    // Account actions
     async function discardOk() {
         if (!dirty) return true;
         return confirmDialog({
@@ -318,7 +314,7 @@
     // Everything below is the access editor, which only exists for editable regular users.
     if (!P.editable) return;
 
-    // ---- reading the form
+    // Reading the form
     function readState() {
         const perms = Array.from(document.querySelectorAll('.perm-check'))
             .filter((c) => c.checked).map((c) => c.dataset.perm);
@@ -341,7 +337,7 @@
 
     let baseline = fingerprint(readState());
 
-    // ---- the live "what can they do" panel
+    // The live "what can they do" panel
     // [wording when granted, wording when not granted]
     const PHRASES = {
         view_overview:        ['See CPU, memory, disk and temperature', 'See the system overview'],
@@ -435,7 +431,7 @@
         renderEffective();
     });
 
-    // ---- saving
+    // Saving
     async function save() {
         const s = readState();
         const buttons = document.querySelectorAll('.save-access-btn');

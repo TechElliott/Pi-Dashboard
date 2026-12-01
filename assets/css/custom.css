@@ -155,7 +155,7 @@ body {
 .app-tile-wrapper {
     position: relative;
 }
-/* Who-can-see-this label on a tile (shown only to people who can change visibility). */
+/* Who-can-see label on app tiles */
 .app-vis {
     display: flex;
     align-items: center;

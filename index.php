@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 
-// Not signed in: show the guest home page (the apps marked Public) instead of the login screen.
-// A brand-new install with no owner yet goes to setup first.
+// Not signed in: show the guest home page (apps marked Public). A fresh install with no owner goes to setup first.
 if (!current_user()) {
     if (!owner_exists()) {
         header('Location: setup.php');
@@ -10,7 +9,7 @@ if (!current_user()) {
     }
     $pageTitle = 'Welcome';
     $active = 'dashboard';
-    // Someone whose session just expired lands here now (not on the login page), so say why.
+    // Someone whose session just expired lands here, so say why.
     $notice = (string) ($_SESSION['login_notice'] ?? '');
     unset($_SESSION['login_notice']);
     include __DIR__ . '/includes/header.php';
@@ -57,18 +56,15 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if ($showOverview): ?>
-<!-- Device Info -->
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-0" id="hostnameHeading">System Overview</h1>  <!-- Device Name -->
-        <p class="text-secondary small mb-0" id="uptimeLine">&nbsp;</p> <!-- Uptime -->
+        <h1 class="h4 mb-0" id="hostnameHeading">System Overview</h1>
+        <p class="text-secondary small mb-0" id="uptimeLine">&nbsp;</p>
     </div>
     <span class="badge text-bg-secondary" id="lastUpdated">Loading&hellip;</span>
 </div>
 
-<!-- Stat cards -->
 <div class="row g-3 mb-4">
-    <!-- CPU Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -87,7 +83,6 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <!-- Memory Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -106,7 +101,6 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <!-- Disk Usage -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -125,7 +119,6 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <!-- Temperature -->
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">
             <div class="card-body">
@@ -143,10 +136,8 @@ include __DIR__ . '/includes/header.php';
 </div>
 <?php endif; ?>
 
-<!-- Main Content -->
 <div class="row g-3">
     <?php if ($showServices): ?>
-    <!-- Services -->
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -163,7 +154,6 @@ include __DIR__ . '/includes/header.php';
 
     <?php endif; ?>
 
-    <!-- Apps -->
     <div class="<?= $showServices ? 'col-lg-6' : 'col-12' ?>">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">

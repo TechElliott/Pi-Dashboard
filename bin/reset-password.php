@@ -1,14 +1,10 @@
 <?php
 /**
- * bin/reset-password.php  -  recovery tool. Run on the Pi itself.
+ * sudo -u www-data php bin/reset-password.php USERNAME
  *
- *   sudo -u www-data php bin/reset-password.php USERNAME
- *
- * Sets a new password for any account (typically the owner after a lock-out).
- * It signs that account out everywhere, clears its failed-login lockouts,
- * RE-ENABLES the account if it was disabled, and forces a password change at
- * next sign-in. Needs shell access to the server,
- * which is exactly why it can't be abused over the web.
+ * Sets a new password for any account (typically the owner after a lock-out), signs it out everywhere,
+ * clears its failed-login lockouts, re-enables it if disabled, and forces a password change at next sign-in.
+ * Needs shell access, which is why it can't be abused over the web.
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);

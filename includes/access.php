@@ -1,15 +1,6 @@
 <?php
-/**
- * includes/access.php
- *
- * Row-level access rules: which apps and which services a given person may
- * see or act on. These run in SQL / on the server so that hiding something is
- * real, not just a tile the browser chose not to draw.
- */
 
 const APP_VISIBILITIES = ['public', 'signed_in', 'specific', 'hidden'];
-
-// ---- Apps -----------------------------------------------------------------
 
 /**
  * WHERE fragment (alias `a` = apps) limiting rows to what $user may see.
@@ -70,8 +61,6 @@ function get_visible_app(PDO $db, ?array $user, int $id): ?array {
     $stmt->execute(array_merge([$id], $params));
     return $stmt->fetch() ?: null;
 }
-
-// ---- Services -------------------------------------------------------------
 
 /**
  * Every managed service $user may see, each with a can_control flag.

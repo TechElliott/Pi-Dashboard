@@ -1,97 +1,114 @@
 <?php
-/**
- * setup.php - first-run only. Creates the permanent owner account.
- * Once an owner exists this page does nothing but redirect to the login.
- *
- * Note: whoever opens this page first on a fresh install becomes the owner,
- * so complete setup right after installing.
- */
-require_once __DIR__ . '/config.php';
 
-if (owner_exists()) {
-    header('Location: login.php');
-    exit;
+error_reporting(E_ALL);
+ini_set('display_errors', '0'); // keep off in production; logs still capture errors
+ini_set('log_errors', '1');
+
+define('BASE_DIR', __DIR__);
+define('ICON_UPLOAD_DIR', BASE_DIR . '/assets/img/apps');
+
+// config.local.php may define DB_HOST, DB_USER, DB_PASS and DB_NAME.
+if (is_file(__DIR__ . '/config.local.php')) {
+    require_once __DIR__ . '/config.local.php';
+}
+defined('DB_HOST') || define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+defined('DB_USER') || define('DB_USER', getenv('DB_USER') ?: 'dashboard');
+defined('DB_PASS') || define('DB_PASS', getenv('DB_PASS') ?: '');
+defined('DB_NAME') || define('DB_NAME', getenv('DB_NAME') ?: 'dashboard');
+
+// Upgrade the database automatically on the first request after an update.
+// Set DASHBOARD_AUTO_MIGRATE=0 to require `php bin/migrate.php` instead.
+defined('AUTO_MIGRATE') || define('AUTO_MIGRATE', getenv('DASHBOARD_AUTO_MIGRATE') !== '0');
+
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    ini_set('session.use_strict_mode', '1');   // refuse session IDs the server didn't issue
+    ini_set('session.use_only_cookies', '1');
+    session_name('pidash_session');            // own name: doesn't collide with other PHP apps on this host
+    session_set_cookie_params([
+        'lifetime' => 0,                       // ends when the browser closes
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,                    // not readable from JavaScript
+        'samesite' => 'Lax',
+    ]);
+    session_start();
 }
 
-$error = '';
-$username = '';
+require_once __DIR__ . '/includes/migrations.php';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verify_csrf();
-    $username = trim((string) ($_POST['username'] ?? ''));
-    $password = (string) ($_POST['password'] ?? '');
-    $confirm = (string) ($_POST['confirm_password'] ?? '');
+// Raw connection with no schema checks. bin/migrate.php uses this directly.
+function connect_db(): PDO {
+    $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
+    return new PDO($dsn, DB_USER, DB_PASS, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+}
 
-    if (!preg_match('/^[A-Za-z0-9_.-]{3,64}$/', $username)) {
-        $error = 'Username must be 3-64 characters: letters, numbers, dots, dashes and underscores.';
-    } elseif ($password !== $confirm) {
-        $error = 'Password and confirmation do not match.';
-    } elseif (($policy = password_policy_error($password, $username)) !== null) {
-        $error = $policy;
-    } else {
-        try {
-            $db = get_db();
-            $db->prepare("INSERT INTO users (username, password_hash, role, owner_flag) VALUES (?, ?, 'owner', 1)")
-               ->execute([$username, password_hash($password, PASSWORD_DEFAULT)]);
-            $id = (int) $db->lastInsertId();
-            audit('setup_owner_created', $username, [], ['id' => $id, 'username' => $username]);
-            $_SESSION['login_notice'] = 'Owner account created. Sign in to continue.';
-            header('Location: login.php');
-            exit;
-        } catch (PDOException $e) {
-            if (($e->errorInfo[1] ?? 0) === 1062) {
-                // Duplicate key: someone else finished setup (or the name is taken) a moment ago.
-                $error = 'Setup has already been completed. Go to the sign-in page.';
-            } else {
-                error_log('[Pi Dashboard] Setup failed: ' . $e->getMessage());
-                $error = 'Could not create the account. Check the server error log.';
-            }
+function get_db(): PDO {
+    static $pdo = null;
+    if ($pdo !== null) {
+        return $pdo;
+    }
+    try {
+        $pdo = connect_db();
+    } catch (PDOException $e) {
+        error_log('[Pi Dashboard] Database connection failed: ' . $e->getMessage());
+        if (PHP_SAPI === 'cli') {
+            throw $e;
         }
+        http_response_code(500);
+        header('Content-Type: text/plain');
+        echo "Could not connect to the database.\n"
+           . "Check the credentials in config.local.php (see config.local.php.sample).\n";
+        exit;
+    }
+    ensure_schema($pdo);
+    return $pdo;
+}
+
+// Upgrades the database if it is behind; the common case costs one small query.
+function ensure_schema(PDO $pdo): void {
+    if (Migrator::isUpToDate($pdo)) {
+        return;
+    }
+    if (!AUTO_MIGRATE) {
+        http_response_code(503);
+        header('Content-Type: text/plain');
+        echo "The database needs upgrading. Run: php bin/migrate.php\n";
+        exit;
+    }
+    try {
+        (new Migrator($pdo))->run();
+    } catch (Throwable $e) {
+        error_log('[Pi Dashboard] Database upgrade failed: ' . $e->getMessage());
+        http_response_code(500);
+        header('Content-Type: text/plain');
+        echo "Database upgrade failed. Check the server error log, or run: php bin/migrate.php\n";
+        exit;
     }
 }
-?>
-<!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Set up · Pi Dashboard</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="assets/css/custom.css" rel="stylesheet">
-</head>
-<body class="d-flex align-items-center justify-content-center vh-100">
-    <div class="card login-card shadow-lg">
-        <div class="card-body p-4 p-md-5">
-            <div class="text-center mb-4">
-                <i class="bi bi-hdd-rack-fill display-4 text-primary"></i>
-                <h1 class="h4 mt-3 mb-0">Welcome to Pi Dashboard</h1>
-                <p class="text-secondary small">Create the owner account. It is permanent and has full control, including over other admins.</p>
-            </div>
-            <?php if ($error): ?>
-                <div class="alert alert-danger py-2 small"><?= htmlspecialchars($error) ?></div>
-            <?php endif; ?>
-            <form method="post" novalidate>
-                <input type="hidden" name="csrf_token" value="<?= csrf_token() ?>">
-                <div class="mb-3">
-                    <label class="form-label small text-secondary" for="username">Username</label>
-                    <input type="text" class="form-control" id="username" name="username" required autofocus
-                           autocomplete="username" maxlength="64" value="<?= htmlspecialchars($username) ?>">
-                </div>
-                <div class="mb-3">
-                    <label class="form-label small text-secondary" for="password">Password</label>
-                    <input type="password" class="form-control" id="password" name="password" required
-                           autocomplete="new-password" minlength="10">
-                    <div class="form-text">At least 10 characters.</div>
-                </div>
-                <div class="mb-4">
-                    <label class="form-label small text-secondary" for="confirm_password">Confirm password</label>
-                    <input type="password" class="form-control" id="confirm_password" name="confirm_password" required
-                           autocomplete="new-password">
-                </div>
-                <button type="submit" class="btn btn-primary w-100">Create owner account</button>
-            </form>
-        </div>
-    </div>
-</body>
-</html>
+
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/access.php';
+
+if (PHP_SAPI !== 'cli' && !is_dir(ICON_UPLOAD_DIR)) {
+    @mkdir(ICON_UPLOAD_DIR, 0770, true);
+}
+
+// Systemd unit names use letters, digits and : - _ . \ @ (the backslash appears in templated units like getty@.service).
+// Reject anything that could break out of a shell argument.
+function is_valid_unit_name(string $service): bool {
+    return (bool) preg_match('/^[a-zA-Z0-9:_.@-]+$/', $service) && strlen($service) <= 150;
+}
+
+function service_status(string $service): array {
+    $safe = escapeshellarg($service . '.service');
+    $active = trim((string) @shell_exec("systemctl is-active $safe 2>/dev/null"));
+    $enabled = trim((string) @shell_exec("systemctl is-enabled $safe 2>/dev/null"));
+    return [
+        'active'  => $active === 'active',
+        'state'   => $active ?: 'unknown',
+        'enabled' => $enabled === 'enabled',
+    ];
+}

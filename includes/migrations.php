@@ -1,24 +1,7 @@
 <?php
 /**
- * includes/migrations.php
- *
- * Versioned database migrations for the dashboard.
- *
- * How it works
- * ------------
- *  - Each step has a number. Applied steps are recorded in `schema_migrations`.
- *  - Every action inside a step is guarded (table/column/index/constraint
- *    existence is checked first), so a step that died halfway can simply be
- *    run again. MariaDB commits DDL immediately, so steps cannot be rolled
- *    back; restore your backup if you need to undo an upgrade.
- *  - A named database lock (GET_LOCK) makes sure two requests can't migrate
- *    at the same time.
- *  - Steps never delete or rewrite existing rows, apart from the deliberate
- *    owner assignment in step 3 and the service seeding in step 6.
- *
- * Run it by hand (recommended before deploying the new code):
- *     php bin/migrate.php --dry-run
- *     php bin/migrate.php
+ * Versioned migrations. Every action is guarded, so a step that failed halfway can be run again.
+ * DDL commits immediately, so there is no rollback: restore a backup to undo an upgrade.
  */
 
 final class Migrator
@@ -69,8 +52,6 @@ final class Migrator
     {
         return count(array_diff(array_keys(self::steps()), self::appliedVersions($pdo))) === 0;
     }
-
-    // ---- Runner ---------------------------------------------------------
 
     /** @return string[] human-readable log lines */
     public function run(): array
@@ -192,8 +173,6 @@ final class Migrator
         }
         $this->say('Preflight checks passed.');
     }
-
-    // ---- Steps ----------------------------------------------------------
 
     /** Original three tables, so a fresh install still gets them. No-op on existing installs. */
     private function step1Baseline(): void
@@ -364,8 +343,6 @@ final class Migrator
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
     }
 
-    // ---- Data helpers for step 3 ----------------------------------------
-
     private function assignOwner(): void
     {
         if (!$this->tableExists('users') || (int) $this->scalar('SELECT COUNT(*) FROM users') === 0) {
@@ -421,8 +398,6 @@ final class Migrator
             $this->say('   no account is using the default password');
         }
     }
-
-    // ---- Low-level helpers ----------------------------------------------
 
     private function say(string $line): void
     {

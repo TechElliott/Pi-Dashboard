@@ -1,18 +1,5 @@
 <?php
-/**
- * config.php
- * Core bootstrap: credentials, hardened session, database connection, and the
- * auth / access layers (includes/auth.php, includes/access.php).
- *
- * Database credentials live in config.local.php (NOT committed - see
- * config.local.php.sample), or in the DB_HOST / DB_USER / DB_PASS / DB_NAME
- * environment variables. There is deliberately no password in this file.
- *
- * Which services are manageable is stored in the `service_settings` table, and
- * who may do what is stored in the users / user_permissions tables.
- */
 
-// ---- Basic setup -----------------------------------------------------
 error_reporting(E_ALL);
 ini_set('display_errors', '0'); // keep off in production; logs still capture errors
 ini_set('log_errors', '1');
@@ -20,7 +7,6 @@ ini_set('log_errors', '1');
 define('BASE_DIR', __DIR__);
 define('ICON_UPLOAD_DIR', BASE_DIR . '/assets/img/apps');
 
-// ---- Credentials -----------------------------------------------------
 // config.local.php may define DB_HOST, DB_USER, DB_PASS and DB_NAME.
 if (is_file(__DIR__ . '/config.local.php')) {
     require_once __DIR__ . '/config.local.php';
@@ -34,7 +20,6 @@ defined('DB_NAME') || define('DB_NAME', getenv('DB_NAME') ?: 'dashboard');
 // Set DASHBOARD_AUTO_MIGRATE=0 to require `php bin/migrate.php` instead.
 defined('AUTO_MIGRATE') || define('AUTO_MIGRATE', getenv('DASHBOARD_AUTO_MIGRATE') !== '0');
 
-// ---- Session ---------------------------------------------------------
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_strict_mode', '1');   // refuse session IDs the server didn't issue
     ini_set('session.use_only_cookies', '1');
@@ -50,8 +35,6 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/includes/migrations.php';
-
-// ---- Database ------------------------------------------------------------
 
 // Raw connection with no schema checks. bin/migrate.php uses this directly.
 function connect_db(): PDO {
@@ -84,10 +67,7 @@ function get_db(): PDO {
     return $pdo;
 }
 
-// Schema lives in includes/migrations.php (versioned, re-runnable, locked).
-// The common case - already up to date - costs one small query per request.
-// No default admin is created here: the owner account is made by first-run
-// setup (setup.php), or promoted from "admin" by the migration on an existing install.
+// Upgrades the database if it is behind; the common case costs one small query.
 function ensure_schema(PDO $pdo): void {
     if (Migrator::isUpToDate($pdo)) {
         return;
@@ -116,13 +96,8 @@ if (PHP_SAPI !== 'cli' && !is_dir(ICON_UPLOAD_DIR)) {
     @mkdir(ICON_UPLOAD_DIR, 0770, true);
 }
 
-// ---- Systemd helpers ---------------------------------------------------
-// Shared between api/services.php and api/discover_services.php.
-
-// Real systemd unit names are letters, digits, and : - _ . \ @ (the escape
-// character shows up in templated units like getty@.service). We only need
-// to be permissive enough to match real unit names while still rejecting
-// anything that could break out of a shell argument.
+// Systemd unit names use letters, digits and : - _ . \ @ (the backslash appears in templated units like getty@.service).
+// Reject anything that could break out of a shell argument.
 function is_valid_unit_name(string $service): bool {
     return (bool) preg_match('/^[a-zA-Z0-9:_.@-]+$/', $service) && strlen($service) <= 150;
 }

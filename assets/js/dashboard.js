@@ -1,7 +1,4 @@
-/* Pi Dashboard client logic
- * Handles: live system stats polling, service start/stop, and app CRUD.
- * Each section no-ops gracefully if its DOM elements aren't on the page.
- */
+// Each section does nothing if its elements aren't on the page.
 (function () {
     'use strict';
 
@@ -30,10 +27,7 @@
         });
     }
 
-    // ---------------------------------------------------------------
-    // Connection indicator (nav bar) — independent heartbeat so it
-    // reflects real connectivity on every page, not just the dashboard.
-    // ---------------------------------------------------------------
+    // Connection indicator (nav bar): its own heartbeat, so it reflects real connectivity on every page.
     function setConnectionState(state) {
         const dot = document.getElementById('connectionDot');
         const text = document.getElementById('connectionText');
@@ -82,9 +76,7 @@
         setInterval(checkConnection, CONNECTION_INTERVAL_MS);
     }
 
-    // ---------------------------------------------------------------
     // System stats
-    // ---------------------------------------------------------------
     function fmtBytesMB(mb) {
         if (mb == null) return '—';
         if (mb >= 1024) return (mb / 1024).toFixed(1) + ' GB';
@@ -152,9 +144,7 @@
         setInterval(pollStats, STATS_INTERVAL_MS);
     }
 
-    // ---------------------------------------------------------------
     // Apache status (mod_status)
-    // ---------------------------------------------------------------
     const APACHE_INTERVAL_MS = 1000;
     const SCOREBOARD_LABELS = {
         '_': 'Waiting for connection',
@@ -262,9 +252,7 @@
         setInterval(pollApacheStatus, APACHE_INTERVAL_MS);
     }
 
-    // ---------------------------------------------------------------
     // Services — managed list (start/stop, rename, remove)
-    // ---------------------------------------------------------------
     // What this person may do with services (set by services.php / index.php). The server enforces
     // all of it regardless; this only decides which buttons are drawn.
     const SCAPS = Object.assign({ manage: false, details: false, admin: false }, window.SERVICE_CAPS || {});
@@ -441,9 +429,7 @@
         setInterval(loadServices, SERVICES_INTERVAL_MS);
     }
 
-    // ---------------------------------------------------------------
     // Service details modal (status, uptime, memory, logs, start/stop/restart)
-    // ---------------------------------------------------------------
     const detailsModalEl = document.getElementById('serviceDetailsModal');
     if (detailsModalEl) {
         const detailsModal = new bootstrap.Modal(detailsModalEl);
@@ -538,9 +524,7 @@
         });
     }
 
-    // ---------------------------------------------------------------
     // Services — who has access (read-only; people are edited from their own page)
-    // ---------------------------------------------------------------
     const accessModalEl = document.getElementById('serviceAccessModal');
     if (accessModalEl) {
         const accessModal = new bootstrap.Modal(accessModalEl);
@@ -607,9 +591,7 @@
         });
     }
 
-    // ---------------------------------------------------------------
     // Services — discovery panel (pulls every systemd service on the box)
-    // ---------------------------------------------------------------
     let discoverCache = [];
 
     function discoverRowHTML(svc) {
@@ -678,9 +660,7 @@
         loadDiscoverList();
     }
 
-    // ---------------------------------------------------------------
     // Apps
-    // ---------------------------------------------------------------
     const ICON_CHOICES = [
         'bi-house-door-fill', 'bi-app', 'bi-globe', 'bi-camera-video-fill', 'bi-film',
         'bi-music-note-beamed', 'bi-cloud-fill', 'bi-hdd-network-fill', 'bi-shield-lock-fill',
@@ -715,7 +695,6 @@
         return /^https?:\/\//i.test(resolved) ? resolved : '#';
     }
 
-    // The small label on each tile for people who can change visibility.
     function visibilityBadgeHTML(app) {
         let icon = 'bi-eye-slash';
         let text = 'Hidden';
@@ -971,7 +950,7 @@
             fieldsEl.disabled = false;
             saveBtn.classList.remove('d-none');
             if (hiddenNote) hiddenNote.classList.remove('d-none');   // new apps start hidden
-            setVisibilityFields('hidden', []);                        // ...and that is the default choice
+            setVisibilityFields('hidden', []);
             updatePreview();
         }
 
@@ -1061,9 +1040,7 @@
         loadApps();
     }
 
-    // ---------------------------------------------------------------
     // Power controls (reboot / shutdown)
-    // ---------------------------------------------------------------
     const powerModalEl = document.getElementById('powerModal');
     if (powerModalEl) {
         const powerModal = new bootstrap.Modal(powerModalEl);

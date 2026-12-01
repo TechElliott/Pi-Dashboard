@@ -1,15 +1,11 @@
 <?php
 /**
- * bin/migrate.php  -  command-line database upgrade tool.
+ * php bin/migrate.php --status          show applied / pending steps
+ * php bin/migrate.php --dry-run         show what would change, change nothing
+ * php bin/migrate.php                   apply pending steps
+ * php bin/migrate.php --owner=NAME      choose which existing user becomes the owner (default: "admin")
  *
- *   php bin/migrate.php --status          show applied / pending steps
- *   php bin/migrate.php --dry-run         show what would change, change nothing
- *   php bin/migrate.php                   apply pending steps
- *   php bin/migrate.php --owner=NAME      choose which existing user becomes the
- *                                         permanent owner (default: "admin")
- *
- * Run it as the web server user so it can read config.php:
- *   sudo -u www-data php bin/migrate.php --dry-run
+ * Run as the web server user so it can read config.php: sudo -u www-data php bin/migrate.php --dry-run
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);

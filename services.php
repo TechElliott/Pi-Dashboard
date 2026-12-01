@@ -64,7 +64,7 @@ include __DIR__ . '/includes/header.php';
 </div>
 
 <?php if ($me['is_admin']): ?>
-<!-- Who has access to one service (read-only; people are edited from their own page) -->
+<!-- Who has access to a service -->
 <div class="modal fade" id="serviceAccessModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">

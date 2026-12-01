@@ -1,18 +1,4 @@
 <?php
-/**
- * api/users.php  -  every user-management action. POST only: {"action": "...", ...}
- *
- *   create           make an account (temporary password, forced change at first sign-in)
- *   save_access      replace a regular user's permissions, service access and app access
- *   set_role         owner only: promote a user to admin / demote an admin to user
- *   set_active       disable or re-enable an account
- *   reset_password   new temporary password, signs the account out everywhere
- *   revoke_sessions  sign the account out everywhere
- *   delete           delete an account (typed-username confirmation)
- *
- * Admins and the owner only. Who may manage whom is decided by can_manage_user()
- * in includes/users.php, checked again here for every action.
- */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/users.php';
 
@@ -36,7 +22,6 @@ $registry = permission_registry();
 
 switch ($action) {
 
-    // ---------------------------------------------------------------- create
     case 'create':
         $username = trim((string) ($input['username'] ?? ''));
         $role = (string) ($input['role'] ?? 'user');
@@ -83,7 +68,6 @@ switch ($action) {
         echo json_encode($out);
         break;
 
-    // ----------------------------------------------------------- save_access
     case 'save_access':
         $id = (int) ($input['id'] ?? 0);
         $target = target_or_fail($db, $actor, $id);
@@ -91,7 +75,7 @@ switch ($action) {
             json_error(400, 'Administrators already have full access; there is nothing to set.');
         }
 
-        // ---- validate the request before touching anything
+        // Validate everything before touching the database
         $perms = $input['permissions'] ?? null;
         if (!is_array($perms)) {
             json_error(400, 'Missing permissions.');
@@ -144,7 +128,7 @@ switch ($action) {
         }
         sort($wantApps);
 
-        // ---- lock, check nobody else edited meanwhile, then compare with what's stored
+        // Lock the row and refuse if someone else edited meanwhile
         [$user, $state] = lock_target($db, $actor, $id, (string) ($input['version'] ?? ''));
 
         $havePerms = array_values(array_filter($state['permissions'], fn($k) => isset($registry[$k])));
@@ -181,7 +165,6 @@ switch ($action) {
             );
         }
 
-        // ---- apply
         $db->prepare('DELETE FROM user_permissions WHERE user_id = ?')->execute([$id]);
         $ins = $db->prepare('INSERT INTO user_permissions (user_id, permission, granted_by) VALUES (?, ?, ?)');
         foreach ($perms as $p) {
@@ -216,7 +199,6 @@ switch ($action) {
         echo json_encode(['success' => true, 'changed' => true, 'version' => current_access_version($db, $id)]);
         break;
 
-    // -------------------------------------------------------------- set_role
     case 'set_role':
         if (!$actor['is_owner']) {
             audit('user_manage_denied', null, ['action' => 'set_role']);
@@ -250,7 +232,6 @@ switch ($action) {
         echo json_encode(['success' => true, 'version' => current_access_version($db, $id)]);
         break;
 
-    // ------------------------------------------------------------ set_active
     case 'set_active':
         $id = (int) ($input['id'] ?? 0);
         if (!array_key_exists('active', $input)) {
@@ -272,7 +253,6 @@ switch ($action) {
         echo json_encode(['success' => true, 'version' => current_access_version($db, $id)]);
         break;
 
-    // -------------------------------------------------------- reset_password
     case 'reset_password':
         $target = target_or_fail($db, $actor, $input['id'] ?? 0);
         $temp = generate_temp_password();
@@ -285,7 +265,6 @@ switch ($action) {
         echo json_encode(['success' => true, 'temp_password' => $temp]);
         break;
 
-    // ------------------------------------------------------ revoke_sessions
     case 'revoke_sessions':
         $target = target_or_fail($db, $actor, $input['id'] ?? 0);
         $db->prepare('UPDATE users SET auth_version = auth_version + 1 WHERE id = ?')->execute([$target['id']]);
@@ -293,7 +272,6 @@ switch ($action) {
         echo json_encode(['success' => true]);
         break;
 
-    // ---------------------------------------------------------------- delete
     case 'delete':
         $target = target_or_fail($db, $actor, $input['id'] ?? 0);
         if (!hash_equals($target['username'], (string) ($input['confirm_username'] ?? ''))) {

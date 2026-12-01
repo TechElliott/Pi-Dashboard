@@ -1,7 +1,7 @@
 </main>
 
 <?php if (current_user() && (can('power_reboot') || can('power_shutdown'))): ?>
-<!-- Power confirmation modal (triggered from the nav bar on every page) -->
+<!-- Power confirmation modal -->
 <div class="modal fade" id="powerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -24,7 +24,7 @@
 <?php endif; ?>
 
 <?php if (current_user() && can('view_service_details')): ?>
-<!-- Service details modal (triggered from any service's Details button, on any page) -->
+<!-- Service details modal -->
 <div class="modal fade" id="serviceDetailsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">

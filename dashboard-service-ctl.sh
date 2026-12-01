@@ -1,6 +1,4 @@
 #!/bin/bash
-# dashboard-service-ctl.sh
-#
 # Restricted wrapper so the dashboard's web server user can start/stop/
 # restart systemd services via sudo WITHOUT being granted broad systemctl
 # access. Install to /usr/local/bin/ and grant NOPASSWD sudo on this exact

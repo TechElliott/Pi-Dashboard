@@ -1,14 +1,4 @@
 <?php
-/**
- * api/service_access.php  -  GET ?service=NAME
- *
- * Who can see and control one managed service. Read-only, and for admins and the
- * owner only (it names other people's accounts). Editing stays in one place: each
- * person's page (user.php), so there's no second editor to disagree with it.
- *
- * Admins and the owner always have full access, so they aren't listed. Only regular
- * users are.
- */
 require_once __DIR__ . '/../config.php';
 $user = require_admin();
 header('Content-Type: application/json');

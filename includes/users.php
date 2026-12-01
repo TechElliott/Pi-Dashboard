@@ -1,20 +1,6 @@
 <?php
-/**
- * includes/users.php
- *
- * Rules and data helpers for managing user accounts. Used by users.php,
- * user.php and api/users.php. The rules live here, in one place, so the pages
- * and the API can never disagree about who is allowed to do what.
- *
- *   owner  can manage every admin and user. Nobody (including the owner, from
- *          these pages) can change the owner account itself.
- *   admin  can manage regular users only.
- *   user   can manage nobody.
- *   Nobody manages themselves here; own-password changes go through account.php.
- */
 
-// ---- Who may manage whom --------------------------------------------------
-
+/** The owner manages admins and users; an admin manages regular users only. Nobody manages the owner or themselves here. */
 function can_manage_user(array $actor, array $target): bool {
     if (empty($actor['is_admin'])) {
         return false;
@@ -26,9 +12,9 @@ function can_manage_user(array $actor, array $target): bool {
         return false;
     }
     if ($actor['is_owner']) {
-        return true; // admins and users
+        return true;
     }
-    return $target['role'] === 'user'; // an admin: regular users only
+    return $target['role'] === 'user';
 }
 
 /** Roles this actor is allowed to give someone. Nobody can create or assign 'owner'. */
@@ -39,7 +25,6 @@ function assignable_roles(array $actor): array {
     return !empty($actor['is_admin']) ? ['user'] : [];
 }
 
-/** Plain-English reason the actor can't manage this account (for the read-only view). */
 function unmanageable_reason(array $actor, array $target): string {
     if ((int) $actor['id'] === (int) $target['id']) {
         return 'This is your own account. Change your password from the Account page.';
@@ -50,8 +35,6 @@ function unmanageable_reason(array $actor, array $target): string {
     }
     return 'Only the owner can manage administrators.';
 }
-
-// ---- Validation and generation -------------------------------------------
 
 function username_error(string $username): ?string {
     if (!preg_match('/^[A-Za-z0-9_.-]{3,64}$/', $username)) {
@@ -74,8 +57,6 @@ function generate_temp_password(): string {
     }
     return implode('-', $groups);
 }
-
-// ---- Loading --------------------------------------------------------------
 
 function load_managed_user(PDO $db, int $id): ?array {
     $stmt = $db->prepare(
@@ -155,8 +136,6 @@ function specific_apps(PDO $db): array {
     return $db->query("SELECT id, name FROM apps WHERE visibility = 'specific' ORDER BY sort_order ASC, id ASC")->fetchAll();
 }
 
-// ---- Permission helpers ---------------------------------------------------
-
 /** Permissions that need an explicit confirmation before being granted. */
 function risky_permissions(array $keys): array {
     $registry = permission_registry();
@@ -195,8 +174,6 @@ function role_badge_class(string $role): string {
     };
 }
 
-// ---- Display --------------------------------------------------------------
-
 function time_ago(?int $ts): string {
     if (!$ts) {
         return 'Never';
@@ -216,8 +193,6 @@ function time_ago(?int $ts): string {
     }
     return date('Y-m-d', $ts);
 }
-
-// ---- API helpers ----------------------------------------------------------
 
 /** Ask the caller to confirm before we go ahead; the client re-sends with confirmed=true. */
 function confirm_required(string $message, array $items = []): never {

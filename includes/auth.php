@@ -1,30 +1,10 @@
 <?php
-/**
- * includes/auth.php
- *
- * Authentication, roles, permissions, request guards, CSRF, audit logging and
- * login throttling. Everything is default-deny: a permission that is not
- * explicitly granted (or an unknown permission name) is refused.
- *
- * Roles
- *   owner  exactly one, permanent, can do everything incl. managing admins
- *   admin  can do everything except manage other admins
- *   user   can only do what the admin has ticked in user_permissions
- *
- * The user is re-read from the database on EVERY request (never trusted from
- * the session alone), so disabling an account, changing its permissions or
- * bumping auth_version takes effect immediately.
- */
 
-// A real bcrypt hash of a random string. Verified against when the username
-// doesn't exist so "unknown user" and "wrong password" take the same time.
+// Bcrypt hash of a random string. Checked when the username doesn't exist, so unknown users and wrong passwords take equally long.
 const DUMMY_PASSWORD_HASH = '$2y$10$Scwp/h3D3jSmzzigMzrdrOi98P5k6QutAIGMZias6aFdCmpMih/5.';
 
-// ---- Small utilities ------------------------------------------------------
-
 function client_ip(): string {
-    // REMOTE_ADDR only. X-Forwarded-For is attacker-controlled unless a trusted
-    // proxy sets it, and this app is meant to be reached directly on the LAN.
+    // REMOTE_ADDR only: X-Forwarded-For can be forged unless a trusted proxy sets it.
     return $_SERVER['REMOTE_ADDR'] ?? 'cli';
 }
 
@@ -32,8 +12,7 @@ function is_https(): bool {
     return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 }
 
-// Based on the script's own path, so it still works if the dashboard is
-// installed in a subfolder (the old check assumed the URL started with /api/).
+// Uses the script path, so it still works when installed in a subfolder.
 function is_api_request(): bool {
     return str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/');
 }
@@ -60,10 +39,6 @@ function get_setting(string $key, string $default = ''): string {
     return $cache[$key] ?? $default;
 }
 
-// ---- Permission registry --------------------------------------------------
-// The single source of truth for what can be granted. The admin UI is built
-// from this list, and can() refuses anything not in it.
-
 function permission_registry(): array {
     return [
         'view_overview'        => ['group' => 'Monitoring', 'risk' => 'low',      'label' => 'View system overview',   'desc' => 'CPU, memory, disk and temperature.'],
@@ -81,8 +56,6 @@ function permission_registry(): array {
         'power_shutdown'       => ['group' => 'Power',      'risk' => 'high',     'label' => 'Shut down the server',   'desc' => 'Power the Pi off. It cannot be turned back on remotely.'],
     ];
 }
-
-// ---- Current user ---------------------------------------------------------
 
 /** Forget the login without destroying the session (CSRF etc. keep working). */
 function forget_login(): void {
@@ -185,8 +158,6 @@ function owner_exists(): bool {
     return $exists;
 }
 
-// ---- Request guards -------------------------------------------------------
-
 /** Only same-site relative page names are accepted as a post-login destination. */
 function safe_next(?string $next): string {
     $next = (string) $next;
@@ -257,7 +228,6 @@ function require_permission(string $permission): array {
     return $u;
 }
 
-/** Any of the listed permissions is enough. */
 function require_any_permission(array $permissions): array {
     $u = require_login();
     foreach ($permissions as $p) {
@@ -284,8 +254,6 @@ function require_owner(): array {
     return $u;
 }
 
-// ---- CSRF -----------------------------------------------------------------
-
 function csrf_token(): string {
     if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -308,8 +276,6 @@ function verify_csrf(): void {
         exit;
     }
 }
-
-// ---- Audit log ------------------------------------------------------------
 
 /**
  * Record something worth knowing later. Never throws: a logging problem must
@@ -335,8 +301,6 @@ function audit(string $action, ?string $target = null, array $details = [], ?arr
     }
 }
 
-// ---- Passwords ------------------------------------------------------------
-
 function password_policy_error(string $password, string $username = ''): ?string {
     if (strlen($password) < 10) {
         return 'Password must be at least 10 characters.';
@@ -357,14 +321,12 @@ function password_policy_error(string $password, string $username = ''): ?string
     return null;
 }
 
-// ---- Login throttling -----------------------------------------------------
-// Three independent limits, so one person can't lock the owner out of their own
-// server from one machine, but guessing from many places still gets stopped:
-//   same username from the same IP : max_failed_logins          (default 5)
-//   any username from one IP       : max_failed_logins x 4
-//   one username from anywhere     : max_failed_logins x 4
-
-/** @return int seconds the caller must wait, or 0 if allowed */
+/**
+ * Three independent limits, so one machine can't lock the owner out but guessing from many places is still stopped:
+ * same username from the same IP (max_failed_logins), any username from one IP, and one username from anywhere (4x that).
+ *
+ * @return int seconds the caller must wait, or 0 if allowed
+ */
 function login_throttle_remaining(string $username, string $ip): int {
     $db = get_db();
     $max = max(3, (int) get_setting('max_failed_logins', '5'));
@@ -400,7 +362,6 @@ function login_record_attempt(string $username, string $ip, bool $success): void
     $db->prepare('INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, ?)')
        ->execute([$username, $ip, $success ? 1 : 0]);
     if ($success) {
-        // A good login clears that user's failure streak from that address.
         $db->prepare('DELETE FROM login_attempts WHERE success = 0 AND username = ? AND ip = ?')
            ->execute([$username, $ip]);
         $db->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 7 DAY)');

@@ -75,7 +75,7 @@ if ($method === 'GET') {
             'state'       => $units[$name]['state'] ?? 'unknown',
             'enabled'     => $files[$name] ?? false,
             'managed'     => isset($managed[$name]),
-            // Admin-only services can't be changed by non-admins; the UI can grey them out.
+            // Admin-only services can't be changed by non-admins.
             'locked'      => !$user['is_admin'] && !empty($locked[$name]),
             'label'       => $managed[$name] ?? prettify_label($name, $description),
         ];

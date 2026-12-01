@@ -1,6 +1,4 @@
 #!/bin/bash
-# dashboard-power-ctl.sh
-#
 # Restricted wrapper so the dashboard's web server user can reboot or power
 # off the machine via sudo WITHOUT being granted broad systemctl access.
 # Install to /usr/local/bin/ and grant NOPASSWD sudo on this exact script
