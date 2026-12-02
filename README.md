@@ -33,19 +33,47 @@ sees a simple home page with just the apps you've chosen to make public.
   Developed and tested on MariaDB 10.11.
 - `sudo` available for the web server user (setup below)
 
-## 1. Install the files
-
-Copy the *contents* of this folder directly into your web root (not the
-folder itself — that would put it at `/dashboard`):
+## Quick install (Debian / Raspberry Pi OS)
 
 ```bash
-sudo cp -r rpi-dashboard/* rpi-dashboard/.htaccess /var/www/html/
-sudo chown -R www-data:www-data /var/www/html
+git clone https://github.com/TechElliott/Pi-Dashboard.git
+cd Pi-Dashboard
+sudo ./install.sh
 ```
 
-If `/var/www/html` already has an `index.html` in it from a default Apache
-install, remove it first (`sudo rm /var/www/html/index.html`) so Apache
-serves this dashboard's `index.php` instead.
+The script installs Apache, PHP and MariaDB if they're missing, creates the database with a random
+password (kept in `config.local.php`, readable only by root and the web server), copies the dashboard to
+`/var/www/html/dashboard`, installs the two sudo wrapper scripts with a rule that lets the web server run
+only those, adds the Apache setting that makes the `.htaccess` files work, and builds the tables. It then
+prints the address to open; the first page creates the owner account, so open it right away.
+
+Options: `--dir PATH` to install somewhere else, `--redirect` to send visitors of the web root to the
+dashboard (skipped if that folder already has its own `.htaccess` or index page), `--journal` to let the web
+server read the systemd journal (service logs in the Details popup), and `--yes` to skip the confirmation.
+It is safe to run again: an existing `config.local.php`, database and password are never touched. It stops
+with a message, without changing anything, if port 80 is used by another program, if the target folder
+belongs to something else, or if PHP is older than 8.1. When it finishes, continue at **First sign-in** below.
+
+## Manual installation
+
+**Skip this section if you used the quick installer above.** It does steps 1 to 5 for you,
+and step 6 if you pass `--journal`. Use these steps if you aren't on a Debian-based system, or you simply want
+to control each part yourself. (Install Apache, PHP 8.1+ with `pdo_mysql`, and MariaDB first; see
+*Requirements*.) When you've finished, continue at **First sign-in** below.
+
+### Step 1. Install the files
+
+Get the files (`git clone https://github.com/TechElliott/Pi-Dashboard.git`), then copy the *contents* of the
+folder into a `dashboard` folder in your web root:
+
+```bash
+sudo mkdir -p /var/www/html/dashboard
+sudo cp -r Pi-Dashboard/* Pi-Dashboard/.htaccess /var/www/html/dashboard/
+sudo chown -R www-data:www-data /var/www/html/dashboard
+```
+
+The dashboard then lives at `http://<your-pi-ip>/dashboard/`. To serve it from the web root instead, copy
+into `/var/www/html` and remove the default `index.html` there.
 
 The `assets/img/apps/` folder needs to be writable by the web server user
 (this happens automatically with the `chown` above).
@@ -55,13 +83,13 @@ The `assets/img/apps/` folder needs to be writable by the web server user
 web server from handing out your private files — `config.local.php`, the
 internal PHP code and the command-line tools. They only take effect if Apache
 allows overrides for this folder (`AllowOverride All` in your site's
-`<Directory>` block). If overrides are disabled the dashboard still works, but
+`<Directory>` block; the quick installer adds this for you in `/etc/apache2/conf-available/dashboard.conf`). If overrides are disabled the dashboard still works, but
 those protections aren't applied. After installing, check that
-`http://<your-pi-ip>/includes/auth.php` and
-`http://<your-pi-ip>/config.local.php` do **not** show you any code (a
+`http://<your-pi-ip>/dashboard/includes/auth.php` and
+`http://<your-pi-ip>/dashboard/config.local.php` do **not** show you any code (a
 "Forbidden" page is what you want).
 
-## 2. Create the database and connect to it
+### Step 2. Create the database and connect to it
 
 Create the database — in phpMyAdmin, or from the `mysql` CLI:
 
@@ -78,11 +106,10 @@ GRANT ALL PRIVILEGES ON dashboard.* TO 'dashboard'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-Then tell the dashboard how to connect. Your database password goes in a file
-that is **never committed to git**:
+Then tell the dashboard how to connect. Your database password goes in its own file:
 
 ```bash
-cd /var/www/html
+cd /var/www/html/dashboard
 sudo cp config.local.php.sample config.local.php
 sudo nano config.local.php          # fill in DB_USER, DB_PASS (and DB_HOST / DB_NAME if different)
 sudo chown root:www-data config.local.php
@@ -92,22 +119,10 @@ sudo chmod 640 config.local.php
 (You can set `DB_HOST`, `DB_USER`, `DB_PASS` and `DB_NAME` as environment
 variables instead; `config.local.php` wins if both are present.)
 
-You don't create any tables yourself — the dashboard creates and upgrades its
-own tables the first time it runs.
+You don't create any tables yourself — the dashboard creates its own tables the
+first time it runs.
 
-## 3. First sign-in: create the owner account
-
-Visit `http://<your-pi-ip>/`. On a fresh install you'll be taken to a setup
-page that asks you to choose a username and password. That account becomes the
-**owner**: permanent, with full control, including over administrators. There
-is no default username or password.
-
-- Passwords need at least 10 characters (72 at most), can't be the username, and
-  can't be on a short list of very common passwords.
-- **Whoever opens the setup page first becomes the owner**, so do this right
-  after installing, before anyone else on your network finds the page.
-
-## 4. Allow the web server to control services (required for the Services page)
+### Step 3. Allow the web server to control services (required for the Services page)
 
 Services are discovered live from `systemctl` and managed entirely from the
 UI — you don't edit a whitelist in code. To make that work without having to
@@ -150,7 +165,7 @@ Nothing is controllable by default.
 If you're running Nginx instead of Apache, the web server user is often
 `www-data` too, but double check with `ps aux | grep nginx`.
 
-## 5. Enable restart / shutdown (optional, for the power buttons)
+### Step 4. Enable restart / shutdown (optional, for the power buttons)
 
 The top bar has buttons to restart or shut down the whole Pi, each requiring
 you to type a confirmation phrase before anything happens. (They only appear
@@ -165,7 +180,7 @@ sudo chown root:root /usr/local/bin/dashboard-power-ctl.sh
 sudo visudo -f /etc/sudoers.d/dashboard
 ```
 
-Add this line alongside the service-control one from step 4:
+Add this line alongside the service-control one from step 3:
 
 ```
 www-data ALL=(root) NOPASSWD: /usr/local/bin/dashboard-power-ctl.sh
@@ -174,7 +189,7 @@ www-data ALL=(root) NOPASSWD: /usr/local/bin/dashboard-power-ctl.sh
 If you skip this step, the service management features still work fine —
 you'll just get an error if you try to use the restart/shutdown buttons.
 
-## 6. Enable Apache status (optional, for the Apache Status page)
+### Step 5. Enable Apache status (optional, for the Apache Status page)
 
 The Apache Status page reads live data from Apache's built-in `mod_status`
 module — request rate, throughput, worker states, etc. It's not enabled by
@@ -215,7 +230,7 @@ Then visit the *Apache* page in the dashboard — if you see a warning banner
 instead of live numbers, double-check the module is actually enabled with
 `apache2ctl -M | grep status`.
 
-## 7. Enable log access for service details (optional, for the "Details" button)
+### Step 6. Enable log access for service details (optional, for the "Details" button)
 
 Clicking "Details" on a managed service shows its status, uptime, memory use,
 and recent log lines — pulled via `systemctl show` (works out of the box, no
@@ -233,14 +248,26 @@ see a message saying logs aren't accessible instead of recent log lines.
 Remember that log lines can contain sensitive details, which is why seeing a
 service's details is its own permission.
 
-## 8. Reading CPU temperature
+## First sign-in: create the owner account
+
+Visit `http://<your-pi-ip>/dashboard/`. On a fresh install you'll be taken to a setup
+page that asks you to choose a username and password. That account becomes the
+**owner**: permanent, with full control, including over administrators. There
+is no default username or password.
+
+- Passwords need at least 10 characters (72 at most), can't be the username, and
+  can't be on a short list of very common passwords.
+- **Whoever opens the setup page first becomes the owner**, so do this right
+  after installing, before anyone else on your network finds the page.
+
+## CPU temperature
 
 Temperature reads from `/sys/class/thermal/thermal_zone0/temp`, which is
 present on virtually all Raspberry Pi OS installs with no extra setup. If that
 path doesn't exist on your system, the dashboard falls back to
 `vcgencmd measure_temp`.
 
-## 9. Accounts, roles and permissions
+## Accounts, roles and permissions
 
 ### Roles
 
@@ -309,8 +336,8 @@ access to individual services. A service marked **admin-only** (the lock on its
 row in the Services page) can't be seen or controlled by regular users at all,
 whatever they've been given. Stopping an admin-only service asks for
 confirmation and says what will break, for example that stopping Apache takes
-the dashboard itself offline. When you first upgrade, Apache, the database,
-SSH, Tailscale, ttyd and Pi-hole are locked for you. A service added by a
+the dashboard itself offline. Services you add start open, so lock the ones that would hurt if stopped (Apache, the database, SSH,
+Tailscale, Pi-hole, a web terminal). A service added by a
 non-admin starts locked until an admin opens it up.
 
 ### Signing in safely
@@ -337,7 +364,7 @@ admins can reset regular users'. If the **owner** password is lost, use the reco
 command line, never over the web):
 
 ```bash
-cd /var/www/html
+cd /var/www/html/dashboard
 sudo -u www-data php bin/reset-password.php USERNAME
 ```
 
@@ -359,7 +386,7 @@ SELECT created_at, username, action, target, ip
 
 Passwords, including temporary ones, are never logged.
 
-## 10. Managing services and apps
+## Managing services and apps
 
 - **Services:** go to the *Services* page. The "Discover Services" panel lists
   every systemd service on the machine (search to filter), each with a toggle
@@ -377,25 +404,23 @@ Passwords, including temporary ones, are never logged.
 - **HTTP 500 error:** look at the last lines of Apache's error log —
   `sudo tail -n 30 /var/log/apache2/error.log` — they name the exact cause.
   Common ones: `config.local.php` is missing or unreadable by `www-data`
-  (check step 2); a `.htaccess` directive Apache doesn't allow in your setup
+  (check manual step 2); a `.htaccess` directive Apache doesn't allow in your setup
   (try temporarily renaming the `.htaccess` files to see if the error goes
   away, then fix `AllowOverride`); or a file copied with the wrong owner or
-  permissions (`sudo chown -R www-data:www-data /var/www/html`).
+  permissions (`sudo chown -R www-data:www-data /var/www/html/dashboard`).
 - **"Could not connect to the database":** wrong user, password or database
   name in `config.local.php`.
-- **"The database needs upgrading":** you've set `DASHBOARD_AUTO_MIGRATE=0`;
-  run `sudo -u www-data php bin/migrate.php`.
 - **"Database upgrade failed":** the server error log has the reason. Fix it
   and run `php bin/migrate.php` again — it's safe to re-run.
 - **Can't sign in:** wait out the lockout, or reset the password (see
   *If you're locked out*).
-- **Start/stop gives an error:** the sudoers rule and wrapper from step 4
+- **Start/stop gives an error:** the sudoers rule and wrapper from manual step 3
   aren't installed, or `www-data` can't run them.
 
 ## Project structure
 
 ```
-dashboard/
+Pi-Dashboard/
 ├── index.php                    Dashboard home (signed in) / guest home page
 ├── apps.php                     Apps launcher: add, edit, reorder, visibility
 ├── services.php                 Managed services + discovery panel
@@ -408,6 +433,7 @@ dashboard/
 ├── setup.php                    First-run page that creates the owner account
 ├── config.php                   Bootstrap: credentials, session, database, systemd helpers
 ├── config.local.php.sample      Template for your private config.local.php
+├── install.sh                   One-shot installer for Debian / Raspberry Pi OS
 ├── dashboard-service-ctl.sh     Restricted sudo wrapper for service control
 ├── dashboard-power-ctl.sh       Restricted sudo wrapper for reboot/shutdown
 ├── api/
@@ -426,9 +452,9 @@ dashboard/
 │   ├── auth.php                 Roles, permissions, guards, CSRF, audit log, sign-in throttling
 │   ├── access.php               Which apps and services a person may see or control
 │   ├── users.php                Who may manage whom, temporary passwords
-│   └── migrations.php           Versioned database upgrades
+│   └── migrations.php           Creates the database tables, in versioned steps
 ├── bin/                         Command-line tools (they refuse to run over the web)
-│   ├── migrate.php              Database upgrade tool
+│   ├── migrate.php              Creates the database tables (the installer runs it)
 │   └── reset-password.php       Password recovery
 └── assets/
     ├── css/custom.css           Dark theme on top of Bootstrap
@@ -437,7 +463,7 @@ dashboard/
     └── img/                     favicon.ico, apps/ (reserved for custom icons)
 ```
 
-The database tables are created and upgraded automatically: `users`, `apps`,
+The database tables are created automatically: `users`, `apps`,
 `service_settings`, `settings`, `user_permissions`, `app_user_access`,
 `user_service_access`, `audit_log`, `login_attempts` and `schema_migrations`.
 
@@ -465,11 +491,7 @@ The database tables are created and upgraded automatically: `users`, `apps`,
   in the page is never the only protection.
 - App links must start with `http://` or `https://`; anything else (such as
   `javascript:`) is rejected.
-- **`config.local.php` holds your database password in plain text.** It's
-  listed in `.gitignore` so it won't be committed, and the root `.htaccess`
-  blocks it from being served. Keep it readable only by the web server
-  (`chown root:www-data`, `chmod 640`). If an older version of this project
-  ever had a real password in `config.php` and that was committed to git, the
-  password is still in the repository's history: change it.
-- Database dumps (`*.sql`) contain password hashes, so they're git-ignored too.
-  Keep backups private.
+- **`config.local.php` holds your database password in plain text.** The root
+  `.htaccess` blocks it from being served. Keep it readable only by the web
+  server (`chown root:www-data`, `chmod 640`).
+- Database dumps (`*.sql`) contain password hashes. Keep backups private.
