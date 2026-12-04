@@ -22,7 +22,7 @@ $navUsers = $u && $u['is_admin'];
     <nav class="navbar navbar-expand-lg border-bottom sticky-top navbar-dark">
         <div class="container-fluid px-3 px-md-4">
             <a class="navbar-brand d-flex align-items-center gap-2" href="index.php">
-                <i class="bi bi-hdd-rack-fill text-primary fs-4"></i>
+                <img src="assets/img/favicon.ico" height="40" width="40">
                 <span class="fw-semibold">Pi Dashboard</span>
             </a>
             <?php if (!$u): ?>
