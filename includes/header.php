@@ -57,13 +57,6 @@ $navUsers = $u && $u['is_admin'];
                         </a>
                     </li>
                     <?php endif; ?>
-                    <?php if ($navApache): ?>
-                    <li class="nav-item">
-                        <a class="nav-link <?= ($active ?? '') === 'apache' ? 'active' : '' ?>" href="apache-status.php">
-                            <i class="bi bi-hdd-network-fill me-1"></i>Apache
-                        </a>
-                    </li>
-                    <?php endif; ?>
                     <li class="nav-item">
                         <a class="nav-link <?= ($active ?? '') === 'apps' ? 'active' : '' ?>" href="apps.php">
                             <i class="bi bi-grid-3x3-gap-fill me-1"></i>Apps
@@ -109,10 +102,15 @@ $navUsers = $u && $u['is_admin'];
                                     </h6>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item" href="account.php">
-                                        <i class="bi bi-key me-2"></i>Change password
+                                    <hr class="dropdown-divider">
+                                </li>
+                                <?php if ($navApache): ?>
+                                <li>
+                                    <a class="dropdown-item" href="apache-status.php">
+                                        <i class="bi bi-hdd-network-fill me-2"></i>Apache
                                     </a>
                                 </li>
+                                <?php endif; ?>
                                 <?php if ($navPhpinfo): ?>
                                 <li>
                                     <a class="dropdown-item" href="phpinfo.php">
@@ -122,6 +120,11 @@ $navUsers = $u && $u['is_admin'];
                                 <?php endif; ?>
                                 <li>
                                     <hr class="dropdown-divider">
+                                </li>
+                                <li>
+                                    <a class="dropdown-item" href="account.php">
+                                        <i class="bi bi-key me-2"></i>Change password
+                                    </a>
                                 </li>
                                 <li>
                                     <a class="dropdown-item" href="logout.php">
