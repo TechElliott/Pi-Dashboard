@@ -38,6 +38,7 @@ sees a simple home page with just the apps you've chosen to make public.
 ```bash
 git clone https://github.com/TechElliott/Pi-Dashboard.git
 cd Pi-Dashboard
+chmod +x install.sh
 sudo ./install.sh
 ```
 
