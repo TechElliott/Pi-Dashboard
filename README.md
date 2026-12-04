@@ -405,7 +405,7 @@ Passwords, including temporary ones, are never logged.
   admin — lock it (padlock) or see who has access (people icon). You only see
   the buttons you're allowed to use.
 
-<img width="1836" height="970" alt="Screenshot_20261204_135058" src="https://github.com/user-attachments/assets/07bb6d9c-811d-4d51-b851-266086704a67" />
+  <img width="1836" height="970" alt="Screenshot_20261204_135058" src="https://github.com/user-attachments/assets/07bb6d9c-811d-4d51-b851-266086704a67" />
   
 - **Apps:** add these from the *Apps* page — no file editing needed. Each app
   is a name, a web address (http or https), a Bootstrap Icon, an accent color,
