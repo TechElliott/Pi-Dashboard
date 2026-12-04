@@ -1,5 +1,7 @@
 # Pi Dashboard
 
+<img width="1839" height="977" alt="Screenshot_20261204_135216" src="https://github.com/user-attachments/assets/07c6eb11-4082-422f-a791-c89272559e4d" />
+
 A self-hosted PHP dashboard for your Raspberry Pi's web server: live system
 monitoring, a launcher for your self-hosted apps, and start/stop control over
 system services — auto-discovered from `systemctl`, with a toggle to pick
@@ -283,6 +285,9 @@ page, and nothing else.
 
 ### Managing people
 
+<img width="1839" height="977" alt="Screenshot_20261204_135216" src="https://github.com/user-attachments/assets/bd19477e-a5bb-4acd-9845-5a9da114cc32" />
+
+
 Admins and the owner get a **Users** page. **New user** creates an account with
 a randomly generated temporary password, shown once (or you can type one); the
 person must choose their own at first sign-in. Each person's page lets you:
@@ -300,6 +305,9 @@ If two admins edit the same person at once, the second save is refused with a
 "reload and try again" message rather than silently overwriting the first.
 
 ### Permissions
+
+<img width="1839" height="977" alt="Screenshot_20261204_135235" src="https://github.com/user-attachments/assets/9f796ed1-c53f-437d-9879-194d8d0a92c5" />
+
 
 | Permission | Risk | Lets them |
 |---|---|---|
@@ -378,7 +386,7 @@ password change at next sign-in.
 Notable events — sign-ins and failures, power actions, service starts and
 stops, refused attempts, changes to users, permissions, apps and the
 admin-only lock — are recorded in the `audit_log` table. There's no page for it
-in the dashboard; read it in phpMyAdmin or with:
+in the dashboard (yet); read it in phpMyAdmin or with:
 
 ```sql
 SELECT created_at, username, action, target, ip
@@ -396,9 +404,14 @@ Passwords, including temporary ones, are never logged.
   dashboard (✕, doesn't stop the service, just unmanages it), and — as an
   admin — lock it (padlock) or see who has access (people icon). You only see
   the buttons you're allowed to use.
+
+<img width="1836" height="970" alt="Screenshot_20261204_135058" src="https://github.com/user-attachments/assets/07bb6d9c-811d-4d51-b851-266086704a67" />
+  
 - **Apps:** add these from the *Apps* page — no file editing needed. Each app
   is a name, a web address (http or https), a Bootstrap Icon, an accent color,
   and who can see it. The label on each tile shows its visibility.
+
+  <img width="1836" height="970" alt="Screenshot_20261204_135122" src="https://github.com/user-attachments/assets/e4a64916-f39a-4cd6-a496-34d918239402" />
 
 ## Troubleshooting
 
